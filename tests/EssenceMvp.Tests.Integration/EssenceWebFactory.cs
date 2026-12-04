@@ -43,7 +43,7 @@ public class EssenceWebFactory : WebApplicationFactory<Program>
         return (await response.Content.ReadFromJsonAsync<AuthResponse>())!;
     }
 
-    // Crea un proyecto directo en la base (no hay endpoint para crearlo).
+    // Crea un proyecto directo en la base, sin sus Alphas (para pruebas que no dependen de POST /projects).
     public async Task<int> CreateProjectAsync(int userId)
     {
         using var scope = Services.CreateScope();
