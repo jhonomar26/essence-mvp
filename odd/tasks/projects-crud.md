@@ -23,7 +23,7 @@ Test cases P1-P12: vault `gestion-proyectos/PRUEBAS.md`.
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1-S6 | inline | done (RED 12/13 fail → GREEN 13/13; suite 29 pass, 1 pre-existing skip) | this commit |
-| T2 | S9 (frontend test setup) | inline | pending | — |
+| T2 | S9 (frontend test setup) | inline | done (LoginForm 2/2 green; mutation check turned 1 red) | pending commit (no git identity in container) |
 | T3 | S1, S7, S9 (list UI) | inline | pending | — |
 | T4 | S2, S6, S7, S9 (create UI) | inline | pending | — |
 | T5 | S3, S7, S9 (delete UI) | inline | pending | — |
@@ -37,3 +37,6 @@ Route evidence: each unit < ~250 lines and sequential (each UI phase depends on 
 - L3: Plan: stop after each phase so the user can test before the next.
 - L4 (2026-11-26, user, verbatim): "ten en cuenta que tambien debemos de probar el frontend" → added S9 and T2 (frontend test setup).
 - L5: T1 done. Endpoints GET/POST /projects, DELETE /projects/{id}. Next: T2.
+- L6 (2026-12-04, user, verbatim): "si puedes instalarlo, esto es un contenedor y podemos ir probando mas cosas, haz las tareas para ir probando, sino estoy mal en frontend estabamos usando material"
+- L7: Verified: UI uses MUI (@mui/material in 7 files), not Tailwind; docs/frontend/FRONTEND_MIGRATION_PLAN.md is outdated on styling.
+- L8: T2 done. Vitest 5 + RTL 16 + jsdom + user-event + jest-dom (devDependencies). `pnpm test` / `pnpm test:watch`; `src/test/render.tsx` renders with app providers. Evidence: tests 2/2, mutation check 1 failed, build OK, lint exit 0. Risk: item 5 (new devDependencies, lockfile). Next: T3 interview.
