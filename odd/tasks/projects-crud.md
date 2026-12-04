@@ -14,6 +14,7 @@ Business docs (source of truth): vault `DOCUMENTACION-ESSENCE/gestion-proyectos/
 - S6: Invalid data (missing name, name > 200, phase > 100) is rejected with 400 naming the field.
 - S7: All of the above is usable from the frontend.
 - S9: "ten en cuenta que tambien debemos de probar el frontend" — each UI phase ships automated frontend tests. Frontend has no test runner today; T2 adds one (dependency change: Risk item 5).
+- S10: "es raro que loggin me lleve direcatamente ahi, deberiamos de corregir estas partes" — after login and on `/`, the user lands on the projects list; the health demo page leaves the main flow. Redirect delivered early in frontend-design-refresh D2; the list itself stays in T3.
 - S8: "si son tareas extensas las dividimos en feature mas pequenos esto con el fin de que podamos ir aprendiendo y probando en cambios mas pequenos"
 
 Test cases P1-P12: vault `gestion-proyectos/PRUEBAS.md`.
@@ -24,7 +25,7 @@ Test cases P1-P12: vault `gestion-proyectos/PRUEBAS.md`.
 |---|---|---|---|---|
 | T1 | S1-S6 | inline | done (RED 12/13 fail → GREEN 13/13; suite 29 pass, 1 pre-existing skip) | this commit |
 | T2 | S9 (frontend test setup) | inline | done (LoginForm 2/2 green; mutation check turned 1 red) | 44fa7bb |
-| T3 | S1, S7, S9 (list UI) | inline | pending | — |
+| T3 | S1, S7, S9, S10 (list UI + post-login redirect) | inline | pending | — |
 | T4 | S2, S6, S7, S9 (create UI) | inline | pending | — |
 | T5 | S3, S7, S9 (delete UI) | inline | pending | — |
 
@@ -40,3 +41,4 @@ Route evidence: each unit < ~250 lines and sequential (each UI phase depends on 
 - L6 (2026-12-04, user, verbatim): "si puedes instalarlo, esto es un contenedor y podemos ir probando mas cosas, haz las tareas para ir probando, sino estoy mal en frontend estabamos usando material"
 - L7: Verified: UI uses MUI (@mui/material in 7 files), not Tailwind; docs/frontend/FRONTEND_MIGRATION_PLAN.md is outdated on styling.
 - L8: T2 done. Vitest 5 + RTL 16 + jsdom + user-event + jest-dom (devDependencies). `pnpm test` / `pnpm test:watch`; `src/test/render.tsx` renders with app providers. Evidence: tests 2/2, mutation check 1 failed, build OK, lint exit 0. Risk: item 5 (new devDependencies, lockfile). Next: T3 interview.
+- L9 (2026-12-04): Vite dev proxy committed in 5986f2b (`/api` → backend, `API_PROXY_TARGET`). User reported login landing on the health demo → S10 added to T3. Design work moved to odd/tasks/frontend-design-refresh.md (D1-D3), done before T3.
