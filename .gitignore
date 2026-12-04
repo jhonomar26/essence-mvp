@@ -7,3 +7,8 @@ riderModule.iml
 *.csproj.user
 # Host-specific compose mounts
 .devcontainer/compose.override.yaml
+
+# IDE and local tools
+.idea/
+.obsidian/
+ESSENCE-MVC/
