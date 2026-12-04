@@ -18,6 +18,7 @@ import {
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import MenuIcon from '@mui/icons-material/Menu';
+import { ColorModeToggle } from '../../shared/components/ui/ColorModeToggle';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { paths } from '../router/paths';
 import { BrandMark } from './BrandMark';
@@ -83,6 +84,7 @@ export function MainLayout({ children }: { children: ReactNode }) {
           </IconButton>
           <Box sx={{ flexGrow: 1 }} />
           <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+            <ColorModeToggle />
             <Avatar sx={{ width: 32, height: 32, fontSize: 14, bgcolor: 'primary.light' }}>
               {userLabel.charAt(0).toUpperCase()}
             </Avatar>

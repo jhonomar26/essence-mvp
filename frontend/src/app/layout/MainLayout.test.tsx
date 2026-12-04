@@ -30,6 +30,12 @@ describe('MainLayout', () => {
     expect(projectsLink).toHaveClass('Mui-selected');
   });
 
+  it('offers the color mode toggle in the header', async () => {
+    renderLayout();
+
+    expect(await screen.findByRole('button', { name: 'Activar modo oscuro' })).toBeInTheDocument();
+  });
+
   it('shows the display name of the signed-in user', () => {
     renderLayout();
 

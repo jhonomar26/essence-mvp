@@ -17,6 +17,16 @@ describe('AuthLayout', () => {
     expect(screen.getByRole('form', { name: 'login form' })).toBeInTheDocument();
   });
 
+  it('offers the color mode toggle before signing in', async () => {
+    renderWithProviders(
+      <AuthLayout>
+        <p>form</p>
+      </AuthLayout>,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Activar modo oscuro' })).toBeInTheDocument();
+  });
+
   it('keeps the decorative background out of the accessibility tree', () => {
     const { container } = renderWithProviders(
       <AuthLayout>

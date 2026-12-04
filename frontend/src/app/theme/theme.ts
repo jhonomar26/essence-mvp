@@ -1,32 +1,41 @@
 import { createTheme } from '@mui/material/styles';
 
-// Neutral shadows built from the text color, so elevation never tints the UI blue.
-const softShadow = '0 1px 2px rgba(42, 45, 62, 0.06), 0 1px 3px rgba(42, 45, 62, 0.08)';
-const raisedShadow = '0 4px 12px -2px rgba(42, 45, 62, 0.10)';
-const divider = '#E4E6EF';
+// Neutral elevation per scheme: built from the text color (light) or pure black (dark),
+// so shadows never tint the UI with the primary color.
+export const shadows = {
+  light: {
+    soft: '0 1px 2px rgba(42, 45, 62, 0.06), 0 1px 3px rgba(42, 45, 62, 0.08)',
+    raised: '0 4px 12px -2px rgba(42, 45, 62, 0.10)',
+  },
+  dark: {
+    soft: '0 1px 2px rgba(0, 0, 0, 0.30), 0 1px 3px rgba(0, 0, 0, 0.40)',
+    raised: '0 6px 16px -4px rgba(0, 0, 0, 0.50)',
+  },
+} as const;
 
 export const theme = createTheme({
-  palette: {
-    mode: 'light',
-    primary: {
-      main: '#5B6BBF',
-      light: '#8F9BD6',
-      dark: '#3E4A8C',
-      contrastText: '#FFFFFF',
+  // CSS variables + a `.dark` class on <html> let the mode switch at runtime.
+  // ThemeProvider defaults to "system" and persists the choice in localStorage ("mui-mode").
+  cssVariables: { colorSchemeSelector: 'class' },
+  colorSchemes: {
+    light: {
+      palette: {
+        primary: { main: '#5B6BBF', light: '#8F9BD6', dark: '#3E4A8C', contrastText: '#FFFFFF' },
+        secondary: { main: '#7FA8A3', contrastText: '#FFFFFF' },
+        background: { default: '#F6F7FB', paper: '#FFFFFF' },
+        text: { primary: '#2A2D3E', secondary: '#6E7287' },
+        divider: '#E4E6EF',
+      },
     },
-    secondary: {
-      main: '#7FA8A3',
-      contrastText: '#FFFFFF',
+    dark: {
+      palette: {
+        primary: { main: '#8F9BD6', light: '#B4BCE6', dark: '#5B6BBF', contrastText: '#14161F' },
+        secondary: { main: '#9CC2BD', contrastText: '#14161F' },
+        background: { default: '#14161F', paper: '#1C1F2B' },
+        text: { primary: '#E6E8F2', secondary: '#A3A7BD' },
+        divider: '#2C3040',
+      },
     },
-    background: {
-      default: '#F6F7FB',
-      paper: '#FFFFFF',
-    },
-    text: {
-      primary: '#2A2D3E',
-      secondary: '#6E7287',
-    },
-    divider,
   },
   shape: {
     borderRadius: 10,
@@ -67,13 +76,13 @@ export const theme = createTheme({
     },
     MuiOutlinedInput: {
       styleOverrides: {
-        root: {
+        root: ({ theme }) => ({
           borderRadius: 8,
-          backgroundColor: '#FFFFFF',
-        },
-        notchedOutline: {
-          borderColor: divider,
-        },
+          backgroundColor: theme.vars.palette.background.paper,
+        }),
+        notchedOutline: ({ theme }) => ({
+          borderColor: theme.vars.palette.divider,
+        }),
       },
     },
     MuiPaper: {
@@ -81,12 +90,14 @@ export const theme = createTheme({
         root: {
           backgroundImage: 'none',
         },
-        elevation1: {
-          boxShadow: softShadow,
-        },
-        elevation2: {
-          boxShadow: raisedShadow,
-        },
+        elevation1: ({ theme }) => ({
+          boxShadow: shadows.light.soft,
+          ...theme.applyStyles('dark', { boxShadow: shadows.dark.soft }),
+        }),
+        elevation2: ({ theme }) => ({
+          boxShadow: shadows.light.raised,
+          ...theme.applyStyles('dark', { boxShadow: shadows.dark.raised }),
+        }),
       },
     },
     MuiAppBar: {
@@ -95,31 +106,32 @@ export const theme = createTheme({
         color: 'inherit',
       },
       styleOverrides: {
-        root: {
-          backgroundColor: '#FFFFFF',
-          borderBottom: `1px solid ${divider}`,
-        },
+        root: ({ theme }) => ({
+          backgroundColor: theme.vars.palette.background.paper,
+          borderBottom: `1px solid ${theme.vars.palette.divider}`,
+        }),
       },
     },
     MuiDrawer: {
       styleOverrides: {
-        paper: {
-          borderRight: `1px solid ${divider}`,
-        },
+        paper: ({ theme }) => ({
+          borderRight: `1px solid ${theme.vars.palette.divider}`,
+        }),
       },
     },
     MuiListItemButton: {
       styleOverrides: {
-        root: {
+        root: ({ theme }) => ({
           borderRadius: 8,
           '&.Mui-selected': {
-            backgroundColor: 'rgba(91, 107, 191, 0.10)',
-            color: '#3E4A8C',
+            backgroundColor: `rgba(${theme.vars.palette.primary.mainChannel} / 0.12)`,
+            color: theme.vars.palette.primary.dark,
+            ...theme.applyStyles('dark', { color: theme.vars.palette.primary.light }),
           },
           '&.Mui-selected:hover': {
-            backgroundColor: 'rgba(91, 107, 191, 0.14)',
+            backgroundColor: `rgba(${theme.vars.palette.primary.mainChannel} / 0.18)`,
           },
-        },
+        }),
       },
     },
   },
