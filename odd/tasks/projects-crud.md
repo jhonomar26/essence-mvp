@@ -23,7 +23,7 @@ Test cases P1-P12: vault `gestion-proyectos/PRUEBAS.md`.
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1-S6 | inline | done (RED 12/13 fail → GREEN 13/13; suite 29 pass, 1 pre-existing skip) | this commit |
-| T2 | S9 (frontend test setup) | inline | done (LoginForm 2/2 green; mutation check turned 1 red) | pending commit (no git identity in container) |
+| T2 | S9 (frontend test setup) | inline | done (LoginForm 2/2 green; mutation check turned 1 red) | 44fa7bb |
 | T3 | S1, S7, S9 (list UI) | inline | pending | — |
 | T4 | S2, S6, S7, S9 (create UI) | inline | pending | — |
 | T5 | S3, S7, S9 (delete UI) | inline | pending | — |
