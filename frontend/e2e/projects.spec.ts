@@ -14,7 +14,7 @@ async function registerUser(request: import('@playwright/test').APIRequestContex
 async function loginThroughUi(page: import('@playwright/test').Page, email: string) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Contraseña').fill(password);
+  await page.getByLabel('Contraseña', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await expect(page).toHaveURL(/\/projects$/);
 }
@@ -40,4 +40,22 @@ test('the projects list shows what the real API returns', async ({ page, request
   await expect(page.getByText('E2E project')).toBeVisible();
   await expect(page.getByText('Created by the API')).toBeVisible();
   await expect(page.getByText('Discovery')).toBeVisible();
+});
+
+test('a user creates a project from the UI and then deletes it', async ({ page, request }) => {
+  const { email } = await registerUser(request);
+  await loginThroughUi(page, email);
+
+  await page.getByRole('button', { name: 'Nuevo proyecto' }).click();
+  await page.getByLabel('Nombre').fill('UI project');
+  await page.getByLabel('Fase (opcional)').fill('Plan');
+  await page.getByRole('button', { name: 'Crear' }).click();
+  await expect(page.getByText('UI project')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('UI project')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Eliminar UI project' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Eliminar' }).click();
+  await expect(page.getByText('Tus proyectos aparecerán aquí')).toBeVisible();
 });
