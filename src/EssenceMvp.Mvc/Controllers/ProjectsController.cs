@@ -14,10 +14,12 @@ namespace EssenceMvp.Mvc.Controllers;
 public class ProjectsController : ControllerBase
 {
     private readonly IProjectService _projectService;
+    private readonly IProjectDetailComposerService _detailComposer;
 
-    public ProjectsController(IProjectService projectService)
+    public ProjectsController(IProjectService projectService, IProjectDetailComposerService detailComposer)
     {
         _projectService = projectService;
+        _detailComposer = detailComposer;
     }
 
     private int UserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -28,6 +30,15 @@ public class ProjectsController : ControllerBase
     {
         var projects = await _projectService.GetUserProjectsAsync(UserId);
         return Ok(projects.Select(ProjectResponse.From));
+    }
+
+    // GET /projects/{projectId} — project, health and its 7 alphas with every state's checklist
+    [HttpGet("{projectId}")]
+    public async Task<IActionResult> Detail(int projectId)
+    {
+        var detail = await _detailComposer.GetProjectDetailAsync(projectId, UserId)
+            ?? throw new NotFoundException("Project not found");
+        return Ok(ProjectDetailResponse.From(detail));
     }
 
     // POST /projects — also starts the project's Essence alphas at state 0
