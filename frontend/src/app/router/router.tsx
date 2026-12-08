@@ -1,6 +1,5 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { LoginForm, RegisterForm } from '../../features/auth';
-import { HealthDemoPage } from '../../features/health';
 import { ProjectDetailPage, ProjectsPage } from '../../features/projects';
 import { AuthLayout } from '../layout/AuthLayout';
 import { MainLayout } from '../layout/MainLayout';
@@ -44,17 +43,6 @@ export const router = createBrowserRouter([
       <ProtectedRoute>
         <MainLayout>
           <ProjectDetailPage />
-        </MainLayout>
-      </ProtectedRoute>
-    ),
-  },
-  {
-    // Scaffold connection check; reachable by URL only, not part of the main flow.
-    path: paths.healthDemo,
-    element: (
-      <ProtectedRoute>
-        <MainLayout>
-          <HealthDemoPage />
         </MainLayout>
       </ProtectedRoute>
     ),

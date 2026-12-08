@@ -17,8 +17,8 @@ Reference: `Views/Projects/Detail.cshtml` and `_SnapshotHistoryPanel.cshtml` at 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1, S5 | inline | done (RED 1 fail → GREEN; vitest 41/41, build OK) | 8b35a7f |
-| T2 | S2, S3, S5 | inline | done (RED 7 fail → GREEN; vitest 48/48, build OK, lint clean; live create/delete/list via Vite proxy) | this commit |
-| T3 | S4 | inline | pending | |
+| T2 | S2, S3, S5 | inline | done (RED 7 fail → GREEN; vitest 48/48, build OK, lint clean; live create/delete/list via Vite proxy) | dd1ad1b |
+| T3 | S4 | inline | done (structural: no references left; vitest 48/48, build OK) | this commit |
 
 Route evidence: small sequential frontend units on the same page; no writer trigger.
 
@@ -27,3 +27,4 @@ Route evidence: small sequential frontend units on the same page; no writer trig
 - L1 (2026-12-07, user, verbatim): "si arranquemos con todo lo restante" — answering: snapshots, detail health metrics, and removing `/health-demo`.
 - L2: Finding: snapshot `globalStatus` is serialized as a number (`HealthStatus` enum order: 0 green, 1 yellow, 2 red; no global string enum converter). Frontend maps it; the API contract is left unchanged.
 - L3: T2 done. `features/snapshots` (service, hooks, `SnapshotHistory`) rendered at the bottom of the project detail. Health labels/colors moved to `shared/lib/healthStatus.ts` (used by projects and snapshots).
+- L4: T3 done. Removed `/health-demo`, its route/path and `features/health` (only that page used it). Playwright e2e not run: Chromium headless shell missing locally (`pnpm exec playwright install chromium` needed). Feature complete.
