@@ -71,6 +71,27 @@ export function ProjectDetailPage() {
         </Paper>
       </Stack>
 
+      <Paper
+        variant="outlined"
+        component="section"
+        aria-label="Métricas de salud"
+        sx={{ p: 2, display: 'grid', gap: 2, gridTemplateColumns: 'repeat(3, 1fr)' }}
+      >
+        {[
+          ['Promedio', project.averageProgress],
+          ['Dispersión', project.progressDispersion],
+          // Same penalty HealthCalculationService subtracts from the score.
+          ['Penalización', project.progressDispersion * 0.2],
+        ].map(([label, value]) => (
+          <Box key={label}>
+            <Typography variant="caption" color="text.secondary">
+              {label}
+            </Typography>
+            <Typography variant="subtitle1">{`${Number(value).toFixed(1)}%`}</Typography>
+          </Box>
+        ))}
+      </Paper>
+
       <Typography variant="h6" component="h2">
         Estados de las Alphas
       </Typography>

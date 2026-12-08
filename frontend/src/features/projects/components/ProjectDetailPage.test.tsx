@@ -88,6 +88,16 @@ describe('ProjectDetailPage', () => {
     expect(screen.getByText('EN RIESGO')).toBeInTheDocument();
   });
 
+  it('shows the health metrics: average, dispersion and penalty', async () => {
+    vi.mocked(getProjectDetail).mockResolvedValueOnce(detail);
+    renderAt('/projects/5');
+
+    const metrics = within(await screen.findByRole('region', { name: 'Métricas de salud' }));
+    expect(metrics.getByText('Promedio').nextSibling).toHaveTextContent('30.0%');
+    expect(metrics.getByText('Dispersión').nextSibling).toHaveTextContent('12.0%');
+    expect(metrics.getByText('Penalización').nextSibling).toHaveTextContent('2.4%');
+  });
+
   it('shows one card per alpha with its state and progress', async () => {
     vi.mocked(getProjectDetail).mockResolvedValueOnce(detail);
     renderAt('/projects/5');
