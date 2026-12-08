@@ -4,9 +4,9 @@ import { z } from 'zod';
 import { Link as RouterLink } from 'react-router-dom';
 import { Alert, Button, InputAdornment, Link, Stack, TextField, Typography } from '@mui/material';
 import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
-import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutlineOutlined';
 import { paths } from '../../../app/router/paths';
+import { PasswordField } from '../../../shared/components/ui/PasswordField';
 import { useRegister } from '../hooks/useRegister';
 
 const registerSchema = z.object({
@@ -72,21 +72,10 @@ export function RegisterForm() {
           {...register('email')}
         />
 
-        <TextField
+        <PasswordField
           label="Contraseña"
-          type="password"
-          fullWidth
           error={!!errors.password}
           helperText={errors.password?.message}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <LockOutlinedIcon fontSize="small" color="action" />
-                </InputAdornment>
-              ),
-            },
-          }}
           {...register('password')}
         />
       </Stack>

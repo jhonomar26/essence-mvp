@@ -13,7 +13,7 @@ export function useRegister() {
     mutationFn: (payload: RegisterPayload) => register(payload),
     onSuccess: (data) => {
       setSession(data.token, data.user);
-      navigate(paths.healthDemo);
+      navigate(paths.projects);
     },
   });
 }

@@ -13,7 +13,7 @@ export function useLogin() {
     mutationFn: (payload: LoginPayload) => login(payload),
     onSuccess: (data) => {
       setSession(data.token, data.user);
-      navigate(paths.healthDemo);
+      navigate(paths.projects);
     },
   });
 }
