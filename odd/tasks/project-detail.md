@@ -18,8 +18,8 @@ Reference: old views `Views/Projects/Detail.cshtml` and `_AlphaEvaluationModal.c
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1, S2 | inline | done (RED 5/5 fail → GREEN; suite 35/35 with ESSENCE_TEST_PG) | 562e53b |
-| T2 | S3, S5 | inline | done (RED 4 fail → GREEN; vitest 35/35, build OK, lint exit 0) | this commit |
-| T3 | S4, S5 | inline | pending | |
+| T2 | S3, S5 | inline | done (RED 4 fail → GREEN; vitest 35/35, build OK, lint exit 0) | fcb9642 |
+| T3 | S4, S5 | inline | done (RED 5 fail → GREEN; vitest 40/40, build OK, lint exit 0; live check via Vite proxy) | this commit |
 
 Route evidence: sequential units (T2 needs T1, T3 needs T2), each < ~300 lines; no writer trigger.
 
@@ -31,3 +31,4 @@ Route evidence: sequential units (T2 needs T1, T3 needs T2), each < ~300 lines; 
 - L4: Decision: detail response is a hand-mapped DTO (ADR-0003); overall health sent as lowercase string (`green|yellow|red`) mapped per response, not via a global enum converter, so other endpoints keep their shape.
 - L5: T1 done. `GET /projects/{id}`. The in-memory test DB has no seeded alphas, so the alpha/checklist cases live in `PostgresProjectDetailTests` (`[PostgresFact]`, needs `ESSENCE_TEST_PG` → disposable DB `essence_mvp_test` built from `db/essence_mvp_schema.sql`). 401/404 cases stay in memory. Next: T2.
 - L6: T2 done. Route `/projects/:projectId` (`ProjectDetailPage`), project name in the list links to it. Health labels reuse the old Razor helper (Saludable / En alerta / Crítico); progress bar colors reuse its 33/67 thresholds. MUI 9 `LinearProgress` does not round `aria-valuenow`. Next: T3 (evaluation dialog).
+- L7: T3 done. `EvaluateAlphaDialog` in `features/evaluation` (service + hook + dialog); the detail page opens it per alpha, sends every criterion of the alpha (backend recalculates from all of them) and invalidates the detail query on success. Live check: marking all state-1 criteria of Stakeholders → `1/6 Recognized`, progress 16.7. TanStack v5 passes a 2nd arg to `mutationFn`, so the hook wraps the service. Observation (not changed): health score stays 0 with low progress; that is the existing formula, out of scope. Feature complete; next feature: snapshots UI.

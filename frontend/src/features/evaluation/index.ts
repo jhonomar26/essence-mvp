@@ -1,1 +1,1 @@
-export {};
+export { EvaluateAlphaDialog } from './components/EvaluateAlphaDialog';

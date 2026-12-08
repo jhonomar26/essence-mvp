@@ -1,7 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../../test/render';
+import { evaluateAlpha } from '../../evaluation/services/evaluationApi';
 import { getProjectDetail } from '../services/projectsApi';
 import type { ProjectDetail } from '../types/projectDetail';
 import { ProjectDetailPage } from './ProjectDetailPage';
@@ -10,7 +11,11 @@ vi.mock('../services/projectsApi', () => ({
   getProjectDetail: vi.fn(),
 }));
 
-const alpha = (alphaId: number, alphaName: string, current = 0, currentStateName = '') => ({
+vi.mock('../../evaluation/services/evaluationApi', () => ({
+  evaluateAlpha: vi.fn(),
+}));
+
+const alpha = (alphaId: number, alphaName: string, current = 0, currentStateName = '', states: ProjectDetail['alphas'][number]['states'] = []) => ({
   alphaId,
   alphaName,
   areaOfConcern: 'Customer',
@@ -18,8 +23,24 @@ const alpha = (alphaId: number, alphaName: string, current = 0, currentStateName
   maxStateNumber: 6,
   currentStateName,
   progress: (current / 6) * 100,
-  states: [],
+  states,
 });
+
+const stakeholderStates = [
+  {
+    stateNumber: 1,
+    stateName: 'Recognized',
+    criteria: [
+      { id: 11, criterionText: 'Stakeholder groups identified', isAchieved: true },
+      { id: 12, criterionText: 'Key stakeholders represented', isAchieved: false },
+    ],
+  },
+  {
+    stateNumber: 2,
+    stateName: 'Represented',
+    criteria: [{ id: 21, criterionText: 'Representatives authorized', isAchieved: false }],
+  },
+];
 
 const detail: ProjectDetail = {
   id: 5,
@@ -32,7 +53,7 @@ const detail: ProjectDetail = {
   averageProgress: 30,
   progressDispersion: 12,
   alphas: [
-    alpha(1, 'Stakeholders', 2, 'Involved'),
+    alpha(1, 'Stakeholders', 2, 'Involved', stakeholderStates),
     alpha(2, 'Opportunity'),
     alpha(3, 'Requirements'),
     alpha(4, 'Software System'),
@@ -91,5 +112,79 @@ describe('ProjectDetailPage', () => {
     renderAt('/projects/99');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar el proyecto.');
+  });
+
+  describe('evaluate alpha', () => {
+    it('opens the checklist grouped by state with the saved answers checked', async () => {
+      vi.mocked(getProjectDetail).mockResolvedValue(detail);
+      const { user } = renderAt('/projects/5');
+
+      await user.click(await screen.findByRole('button', { name: 'Evaluar Stakeholders' }));
+
+      const dialog = screen.getByRole('dialog');
+      expect(within(dialog).getByText('Evaluar: Stakeholders')).toBeInTheDocument();
+      expect(within(dialog).getByText('Estado 1: Recognized')).toBeInTheDocument();
+      expect(within(dialog).getByText('Estado 2: Represented')).toBeInTheDocument();
+      expect(within(dialog).getByRole('checkbox', { name: 'Stakeholder groups identified' })).toBeChecked();
+      expect(within(dialog).getByRole('checkbox', { name: 'Key stakeholders represented' })).not.toBeChecked();
+    });
+
+    it('saves every criterion of the alpha, closes and reloads the project', async () => {
+      const evaluated = { ...detail, alphas: [alpha(1, 'Stakeholders', 1, 'Recognized', stakeholderStates), ...detail.alphas.slice(1)] };
+      vi.mocked(getProjectDetail).mockResolvedValueOnce(detail).mockResolvedValue(evaluated);
+      vi.mocked(evaluateAlpha).mockResolvedValueOnce({ currentStateNumber: 1, currentStateName: 'Recognized', maxStateNumber: 6 });
+      const { user } = renderAt('/projects/5');
+
+      await user.click(await screen.findByRole('button', { name: 'Evaluar Stakeholders' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Key stakeholders represented' }));
+      await user.click(screen.getByRole('button', { name: 'Guardar evaluación' }));
+
+      expect(evaluateAlpha).toHaveBeenCalledWith({
+        projectId: 5,
+        alphaId: 1,
+        answers: [
+          { stateChecklistId: 11, isAchieved: true },
+          { stateChecklistId: 12, isAchieved: true },
+          { stateChecklistId: 21, isAchieved: false },
+        ],
+      });
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(await screen.findByText('1/6')).toBeInTheDocument();
+    });
+
+    it('keeps the dialog open with an error when saving fails', async () => {
+      vi.mocked(getProjectDetail).mockResolvedValue(detail);
+      vi.mocked(evaluateAlpha).mockRejectedValueOnce(new Error('400'));
+      const { user } = renderAt('/projects/5');
+
+      await user.click(await screen.findByRole('button', { name: 'Evaluar Stakeholders' }));
+      await user.click(screen.getByRole('button', { name: 'Guardar evaluación' }));
+
+      expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+        'No se pudo guardar la evaluación.',
+      );
+    });
+
+    it('does not save when the user cancels', async () => {
+      vi.mocked(getProjectDetail).mockResolvedValue(detail);
+      const { user } = renderAt('/projects/5');
+
+      await user.click(await screen.findByRole('button', { name: 'Evaluar Stakeholders' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Key stakeholders represented' }));
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(evaluateAlpha).not.toHaveBeenCalled();
+    });
+
+    it('says so when the alpha has no criteria', async () => {
+      vi.mocked(getProjectDetail).mockResolvedValue(detail);
+      const { user } = renderAt('/projects/5');
+
+      await user.click(await screen.findByRole('button', { name: 'Evaluar Opportunity' }));
+
+      expect(within(screen.getByRole('dialog')).getByText('No hay criterios para evaluar.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Guardar evaluación' })).toBeDisabled();
+    });
   });
 });

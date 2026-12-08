@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Box,
   Breadcrumbs,
+  Button,
   Card,
   CardContent,
   Chip,
@@ -14,7 +17,8 @@ import {
   Typography,
 } from '@mui/material';
 import { paths } from '../../../app/router/paths';
-import { useProjectDetail } from '../hooks/useProjectDetail';
+import { EvaluateAlphaDialog } from '../../evaluation';
+import { projectDetailQueryKey, useProjectDetail } from '../hooks/useProjectDetail';
 import type { AlphaDetail, HealthStatus } from '../types/projectDetail';
 
 const healthLabel: Record<HealthStatus, string> = { green: 'Saludable', yellow: 'En alerta', red: 'Crítico' };
@@ -26,6 +30,8 @@ const progressColor = (progress: number) => (progress < 33 ? 'error' : progress 
 export function ProjectDetailPage() {
   const projectId = Number(useParams().projectId);
   const { data: project, isPending, isError } = useProjectDetail(projectId);
+  const queryClient = useQueryClient();
+  const [evaluating, setEvaluating] = useState<AlphaDetail | null>(null);
 
   if (isPending) return <CircularProgress aria-label="Cargando proyecto" sx={{ display: 'block', mx: 'auto' }} />;
   if (isError) return <Alert severity="error">No se pudo cargar el proyecto.</Alert>;
@@ -71,14 +77,22 @@ export function ProjectDetailPage() {
 
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
         {project.alphas.map((alpha) => (
-          <AlphaCard key={alpha.alphaId} alpha={alpha} />
+          <AlphaCard key={alpha.alphaId} alpha={alpha} onEvaluate={() => setEvaluating(alpha)} />
         ))}
       </Box>
+
+      <EvaluateAlphaDialog
+        key={evaluating?.alphaId ?? 'closed'}
+        projectId={projectId}
+        alpha={evaluating}
+        onClose={() => setEvaluating(null)}
+        onSaved={() => queryClient.invalidateQueries({ queryKey: projectDetailQueryKey(projectId) })}
+      />
     </Stack>
   );
 }
 
-function AlphaCard({ alpha }: { alpha: AlphaDetail }) {
+function AlphaCard({ alpha, onEvaluate }: { alpha: AlphaDetail; onEvaluate: () => void }) {
   return (
     <Card variant="outlined" component="article">
       <CardContent>
@@ -104,6 +118,15 @@ function AlphaCard({ alpha }: { alpha: AlphaDetail }) {
           <Typography variant="body2" color="text.secondary">
             {alpha.currentStateNumber === 0 ? 'No iniciado' : alpha.currentStateName}
           </Typography>
+          <Button
+            size="small"
+            variant="outlined"
+            aria-label={`Evaluar ${alpha.alphaName}`}
+            onClick={onEvaluate}
+            sx={{ alignSelf: 'flex-start' }}
+          >
+            Evaluar
+          </Button>
         </Stack>
       </CardContent>
     </Card>
