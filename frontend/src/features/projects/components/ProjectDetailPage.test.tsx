@@ -110,6 +110,7 @@ describe('ProjectDetailPage', () => {
     vi.mocked(getProjectDetail).mockResolvedValueOnce(detail);
     renderAt('/projects/5');
 
+    expect(await screen.findByRole('img', { name: 'Avance por Alpha' })).toBeInTheDocument();
     const cards = await screen.findAllByRole('article');
     expect(cards).toHaveLength(7);
 

@@ -21,6 +21,7 @@ import { healthColor, healthLabel } from '../../../shared/lib/healthStatus';
 import { EvaluateAlphaDialog } from '../../evaluation';
 import { SnapshotHistory } from '../../snapshots';
 import { projectDetailQueryKey, useProjectDetail } from '../hooks/useProjectDetail';
+import { ProgressRadar } from './ProgressRadar';
 import type { AlphaDetail } from '../types/projectDetail';
 
 // Same thresholds the old Razor view used for the progress bar color.
@@ -89,6 +90,13 @@ export function ProjectDetailPage() {
             <Typography variant="subtitle1">{`${Number(value).toFixed(1)}%`}</Typography>
           </Box>
         ))}
+      </Paper>
+
+      <Paper variant="outlined" sx={{ p: 2 }}>
+        <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
+          Avance por Alpha
+        </Typography>
+        <ProgressRadar alphas={project.alphas} />
       </Paper>
 
       <Typography variant="h6" component="h2">
