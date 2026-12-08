@@ -1,1 +1,1 @@
-export {};
+export { SnapshotHistory } from './components/SnapshotHistory';

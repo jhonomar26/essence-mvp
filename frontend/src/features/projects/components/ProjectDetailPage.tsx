@@ -17,12 +17,11 @@ import {
   Typography,
 } from '@mui/material';
 import { paths } from '../../../app/router/paths';
+import { healthColor, healthLabel } from '../../../shared/lib/healthStatus';
 import { EvaluateAlphaDialog } from '../../evaluation';
+import { SnapshotHistory } from '../../snapshots';
 import { projectDetailQueryKey, useProjectDetail } from '../hooks/useProjectDetail';
-import type { AlphaDetail, HealthStatus } from '../types/projectDetail';
-
-const healthLabel: Record<HealthStatus, string> = { green: 'Saludable', yellow: 'En alerta', red: 'Crítico' };
-const healthColor = { green: 'success', yellow: 'warning', red: 'error' } as const;
+import type { AlphaDetail } from '../types/projectDetail';
 
 // Same thresholds the old Razor view used for the progress bar color.
 const progressColor = (progress: number) => (progress < 33 ? 'error' : progress < 67 ? 'warning' : 'success');
@@ -101,6 +100,8 @@ export function ProjectDetailPage() {
           <AlphaCard key={alpha.alphaId} alpha={alpha} onEvaluate={() => setEvaluating(alpha)} />
         ))}
       </Box>
+
+      <SnapshotHistory projectId={projectId} />
 
       <EvaluateAlphaDialog
         key={evaluating?.alphaId ?? 'closed'}

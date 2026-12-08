@@ -1,4 +1,4 @@
-export type HealthStatus = 'green' | 'yellow' | 'red';
+import type { HealthStatus } from '../../../shared/lib/healthStatus';
 
 export type ChecklistCriterion = {
   id: number;

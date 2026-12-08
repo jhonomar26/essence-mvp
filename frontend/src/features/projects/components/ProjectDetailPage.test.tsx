@@ -3,12 +3,17 @@ import { Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../../test/render';
 import { evaluateAlpha } from '../../evaluation/services/evaluationApi';
+import { listSnapshots } from '../../snapshots/services/snapshotsApi';
 import { getProjectDetail } from '../services/projectsApi';
 import type { ProjectDetail } from '../types/projectDetail';
 import { ProjectDetailPage } from './ProjectDetailPage';
 
 vi.mock('../services/projectsApi', () => ({
   getProjectDetail: vi.fn(),
+}));
+
+vi.mock('../../snapshots/services/snapshotsApi', () => ({
+  listSnapshots: vi.fn(),
 }));
 
 vi.mock('../../evaluation/services/evaluationApi', () => ({
@@ -73,7 +78,10 @@ function renderAt(route: string) {
 }
 
 describe('ProjectDetailPage', () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(listSnapshots).mockResolvedValue([]);
+  });
 
   it('loads the project from the URL id and shows its header and health', async () => {
     vi.mocked(getProjectDetail).mockResolvedValueOnce(detail);
