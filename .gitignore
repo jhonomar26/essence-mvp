@@ -12,3 +12,10 @@ riderModule.iml
 .idea/
 .obsidian/
 ESSENCE-MVC/
+
+# pnpm content-addressable store created inside the devcontainer
+.pnpm-store/
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/

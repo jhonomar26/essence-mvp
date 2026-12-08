@@ -25,9 +25,9 @@ Test cases P1-P12: vault `gestion-proyectos/PRUEBAS.md`.
 |---|---|---|---|---|
 | T1 | S1-S6 | inline | done (RED 12/13 fail → GREEN 13/13; suite 29 pass, 1 pre-existing skip) | this commit |
 | T2 | S9 (frontend test setup) | inline | done (LoginForm 2/2 green; mutation check turned 1 red) | 44fa7bb |
-| T3 | S1, S7, S9, S10 (list UI + post-login redirect) | inline | pending | — |
-| T4 | S2, S6, S7, S9 (create UI) | inline | pending | — |
-| T5 | S3, S7, S9 (delete UI) | inline | pending | — |
+| T3 | S1, S7, S9, S10 (list UI + post-login redirect) | inline | done (RED 2/3 fail → GREEN; suite 24/24, build OK, lint exit 0; redirect already delivered in D2) | this commit |
+| T4 | S2, S6, S7, S9 (create UI) | inline | done (RED 4 fail → GREEN) | this commit |
+| T5 | S3, S7, S9 (delete UI) | inline | done (RED 3 fail → GREEN; suite 31/31, build OK, lint exit 0) | this commit |
 
 Route evidence: each unit < ~250 lines and sequential (each UI phase depends on T1/T2); no writer trigger.
 

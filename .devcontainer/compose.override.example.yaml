@@ -10,3 +10,6 @@ services:
       - ${HOME}/.local/bin/gentle-ai:/usr/local/bin/gentle-ai:ro
       # Notes vault, same absolute path as on the host so references resolve. Writable.
       - ${HOME}/Documentos/Obsidian/DOCUMENTACION-ESSENCE:${HOME}/Documentos/Obsidian/DOCUMENTACION-ESSENCE
+      # Claude skills and plugins from the host, read-only so the container always mirrors the host.
+      - ${HOME}/.claude/skills:/home/dev/.claude/skills:ro
+      - ${HOME}/.claude/plugins:/home/dev/.claude/plugins:ro
