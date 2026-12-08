@@ -1,7 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { LoginForm, RegisterForm } from '../../features/auth';
 import { HealthDemoPage } from '../../features/health';
-import { ProjectsPage } from '../../features/projects';
+import { ProjectDetailPage, ProjectsPage } from '../../features/projects';
 import { AuthLayout } from '../layout/AuthLayout';
 import { MainLayout } from '../layout/MainLayout';
 import { paths } from './paths';
@@ -34,6 +34,16 @@ export const router = createBrowserRouter([
       <ProtectedRoute>
         <MainLayout>
           <ProjectsPage />
+        </MainLayout>
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: paths.projectDetail,
+    element: (
+      <ProtectedRoute>
+        <MainLayout>
+          <ProjectDetailPage />
         </MainLayout>
       </ProtectedRoute>
     ),

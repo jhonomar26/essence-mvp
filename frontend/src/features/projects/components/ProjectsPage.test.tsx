@@ -26,6 +26,15 @@ describe('ProjectsPage', () => {
     expect(screen.getByText('Beta')).toBeInTheDocument();
   });
 
+  it('links each project name to its detail page', async () => {
+    vi.mocked(listProjects).mockResolvedValueOnce([
+      { id: 2, name: 'Alpha', description: null, phase: null, createdAt: '2026-12-02T10:00:00Z' },
+    ]);
+    renderWithProviders(<ProjectsPage />);
+
+    expect(await screen.findByRole('link', { name: 'Alpha' })).toHaveAttribute('href', '/projects/2');
+  });
+
   it('shows the empty state when the user has no projects', async () => {
     vi.mocked(listProjects).mockResolvedValueOnce([]);
     renderWithProviders(<ProjectsPage />);

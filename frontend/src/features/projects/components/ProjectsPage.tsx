@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -7,6 +8,7 @@ import {
   Chip,
   CircularProgress,
   IconButton,
+  Link,
   Paper,
   Stack,
   Typography,
@@ -14,6 +16,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
+import { projectDetailPath } from '../../../app/router/paths';
 import { useProjects } from '../hooks/useProjects';
 import type { Project } from '../types/project';
 import { CreateProjectDialog } from './CreateProjectDialog';
@@ -62,9 +65,15 @@ export function ProjectsPage() {
         <Card key={project.id} variant="outlined">
           <CardContent>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+              <Link
+                component={RouterLink}
+                to={projectDetailPath(project.id)}
+                variant="subtitle1"
+                underline="hover"
+                sx={{ fontWeight: 600 }}
+              >
                 {project.name}
-              </Typography>
+              </Link>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 {project.phase && <Chip size="small" label={project.phase} />}
                 <IconButton aria-label={`Eliminar ${project.name}`} size="small" onClick={() => setDeleting(project)}>

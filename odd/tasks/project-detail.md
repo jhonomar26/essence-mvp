@@ -17,8 +17,8 @@ Reference: old views `Views/Projects/Detail.cshtml` and `_AlphaEvaluationModal.c
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1, S2 | inline | done (RED 5/5 fail → GREEN; suite 35/35 with ESSENCE_TEST_PG) | this commit |
-| T2 | S3, S5 | inline | pending | |
+| T1 | S1, S2 | inline | done (RED 5/5 fail → GREEN; suite 35/35 with ESSENCE_TEST_PG) | 562e53b |
+| T2 | S3, S5 | inline | done (RED 4 fail → GREEN; vitest 35/35, build OK, lint exit 0) | this commit |
 | T3 | S4, S5 | inline | pending | |
 
 Route evidence: sequential units (T2 needs T1, T3 needs T2), each < ~300 lines; no writer trigger.
@@ -30,3 +30,4 @@ Route evidence: sequential units (T2 needs T1, T3 needs T2), each < ~300 lines; 
 - L3: Finding: Essence has 7 alphas (seeded IDs 1-7), not 8. `d3bb7ae` removed `Detail.cshtml` + `_AlphaEvaluationModal.cshtml` and the MVC action that used `ProjectDetailComposerService`; the service is still registered but no endpoint exposes it.
 - L4: Decision: detail response is a hand-mapped DTO (ADR-0003); overall health sent as lowercase string (`green|yellow|red`) mapped per response, not via a global enum converter, so other endpoints keep their shape.
 - L5: T1 done. `GET /projects/{id}`. The in-memory test DB has no seeded alphas, so the alpha/checklist cases live in `PostgresProjectDetailTests` (`[PostgresFact]`, needs `ESSENCE_TEST_PG` → disposable DB `essence_mvp_test` built from `db/essence_mvp_schema.sql`). 401/404 cases stay in memory. Next: T2.
+- L6: T2 done. Route `/projects/:projectId` (`ProjectDetailPage`), project name in the list links to it. Health labels reuse the old Razor helper (Saludable / En alerta / Crítico); progress bar colors reuse its 33/67 thresholds. MUI 9 `LinearProgress` does not round `aria-valuenow`. Next: T3 (evaluation dialog).
