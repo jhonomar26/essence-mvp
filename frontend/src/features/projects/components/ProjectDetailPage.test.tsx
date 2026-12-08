@@ -106,6 +106,17 @@ describe('ProjectDetailPage', () => {
     expect(metrics.getByText('Penalización').nextSibling).toHaveTextContent('2.4%');
   });
 
+  it('switches the progress radar between 2D and 3D', async () => {
+    vi.mocked(getProjectDetail).mockResolvedValueOnce(detail);
+    const { user } = renderAt('/projects/5');
+
+    expect(await screen.findByRole('img', { name: 'Avance por Alpha' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '3D' }));
+
+    expect(await screen.findByRole('img', { name: /Evolución del avance en 3D/ })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Avance por Alpha' })).not.toBeInTheDocument();
+  });
+
   it('shows one card per alpha with its state and progress', async () => {
     vi.mocked(getProjectDetail).mockResolvedValueOnce(detail);
     renderAt('/projects/5');

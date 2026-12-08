@@ -2,9 +2,9 @@ import { Box, Tooltip, useTheme } from '@mui/material';
 
 type RadarAlpha = { alphaName: string; progress: number };
 
-// SVG geometry, in viewBox units.
-const WIDTH = 440;
-const HEIGHT = 340;
+// SVG geometry, in viewBox units. Shared with the 3D view so every layer lines up.
+export const RADAR_WIDTH = 440;
+export const RADAR_HEIGHT = 340;
 const CX = 220;
 const CY = 170;
 const RADIUS = 120;
@@ -19,48 +19,34 @@ function polar(index: number, count: number, percent: number) {
 
 const toPoints = (points: { x: number; y: number }[]) => points.map((p) => `${p.x},${p.y}`).join(' ');
 
-/** One-series radar: one axis per alpha, 0-100% progress. Exact values live in the alpha cards. */
-export function ProgressRadar({ alphas }: { alphas: RadarAlpha[] }) {
+/** Rings, axes and alpha names. */
+export function RadarGrid({ names }: { names: string[] }) {
   const theme = useTheme();
-  const count = alphas.length;
   const grid = theme.palette.divider;
-  const series = theme.palette.primary.main;
+  const count = names.length;
 
   return (
-    <Box
-      component="svg"
-      viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-      role="img"
-      aria-label="Avance por Alpha"
-      sx={{ width: '100%', maxWidth: 520, display: 'block', mx: 'auto', overflow: 'visible' }}
-    >
+    <g>
       {RINGS.map((ring) => (
         <polygon
           key={ring}
-          points={toPoints(alphas.map((_, i) => polar(i, count, ring)))}
+          points={toPoints(names.map((_, i) => polar(i, count, ring)))}
           fill="none"
           stroke={grid}
           strokeWidth={1}
         />
       ))}
       {RINGS.map((ring) => (
-        <text
-          key={ring}
-          x={CX + 4}
-          y={CY - (RADIUS * ring) / 100 - 3}
-          fontSize={10}
-          fill={theme.palette.text.secondary}
-        >
+        <text key={ring} x={CX + 4} y={CY - (RADIUS * ring) / 100 - 3} fontSize={10} fill={theme.palette.text.secondary}>
           {ring}%
         </text>
       ))}
-
-      {alphas.map((alpha, i) => {
+      {names.map((name, i) => {
         const end = polar(i, count, 100);
         const label = polar(i, count, 113);
         const anchor = Math.abs(label.x - CX) < 1 ? 'middle' : label.x > CX ? 'start' : 'end';
         return (
-          <g key={alpha.alphaName}>
+          <g key={name}>
             <line x1={CX} y1={CY} x2={end.x} y2={end.y} stroke={grid} strokeWidth={1} />
             <text
               x={label.x}
@@ -70,21 +56,48 @@ export function ProgressRadar({ alphas }: { alphas: RadarAlpha[] }) {
               fontSize={12}
               fill={theme.palette.text.primary}
             >
-              {alpha.alphaName}
+              {name}
             </text>
           </g>
         );
       })}
+    </g>
+  );
+}
 
-      <polygon
-        data-testid="progress-shape"
-        points={toPoints(alphas.map((a, i) => polar(i, count, a.progress)))}
-        fill={series}
-        fillOpacity={0.18}
-        stroke={series}
-        strokeWidth={2}
-        strokeLinejoin="round"
-      />
+/** The progress polygon. `progress` holds one 0-100 value per axis, in axis order. */
+export function RadarShape({ progress, opacity = 1 }: { progress: number[]; opacity?: number }) {
+  const series = useTheme().palette.primary.main;
+  return (
+    <polygon
+      data-testid="progress-shape"
+      points={toPoints(progress.map((value, i) => polar(i, progress.length, value)))}
+      fill={series}
+      fillOpacity={0.18 * opacity}
+      stroke={series}
+      strokeOpacity={opacity}
+      strokeWidth={2}
+      strokeLinejoin="round"
+    />
+  );
+}
+
+/** One-series radar: one axis per alpha, 0-100% progress. Exact values live in the alpha cards. */
+export function ProgressRadar({ alphas }: { alphas: RadarAlpha[] }) {
+  const theme = useTheme();
+  const series = theme.palette.primary.main;
+  const count = alphas.length;
+
+  return (
+    <Box
+      component="svg"
+      viewBox={`0 0 ${RADAR_WIDTH} ${RADAR_HEIGHT}`}
+      role="img"
+      aria-label="Avance por Alpha"
+      sx={{ width: '100%', maxWidth: 520, display: 'block', mx: 'auto', overflow: 'visible' }}
+    >
+      <RadarGrid names={alphas.map((a) => a.alphaName)} />
+      <RadarShape progress={alphas.map((a) => a.progress)} />
 
       {alphas.map((alpha, i) => {
         const p = polar(i, count, alpha.progress);

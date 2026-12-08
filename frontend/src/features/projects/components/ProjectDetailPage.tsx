@@ -13,15 +13,18 @@ import {
   LinearProgress,
   Link,
   Paper,
+  ToggleButton,
+  ToggleButtonGroup,
   Stack,
   Typography,
 } from '@mui/material';
 import { paths } from '../../../app/router/paths';
 import { healthColor, healthLabel } from '../../../shared/lib/healthStatus';
 import { EvaluateAlphaDialog } from '../../evaluation';
-import { SnapshotHistory } from '../../snapshots';
+import { SnapshotHistory, useSnapshots } from '../../snapshots';
 import { projectDetailQueryKey, useProjectDetail } from '../hooks/useProjectDetail';
 import { ProgressRadar } from './ProgressRadar';
+import { ProgressRadar3D } from './ProgressRadar3D';
 import type { AlphaDetail } from '../types/projectDetail';
 
 // Same thresholds the old Razor view used for the progress bar color.
@@ -32,6 +35,9 @@ export function ProjectDetailPage() {
   const { data: project, isPending, isError } = useProjectDetail(projectId);
   const queryClient = useQueryClient();
   const [evaluating, setEvaluating] = useState<AlphaDetail | null>(null);
+  const [radarView, setRadarView] = useState<'2d' | '3d'>('2d');
+  // Same query SnapshotHistory uses, so the cache is shared and saving a snapshot updates the 3D view.
+  const { data: snapshots = [] } = useSnapshots(projectId);
 
   if (isPending) return <CircularProgress aria-label="Cargando proyecto" sx={{ display: 'block', mx: 'auto' }} />;
   if (isError) return <Alert severity="error">No se pudo cargar el proyecto.</Alert>;
@@ -93,10 +99,26 @@ export function ProjectDetailPage() {
       </Paper>
 
       <Paper variant="outlined" sx={{ p: 2 }}>
-        <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-          Avance por Alpha
-        </Typography>
-        <ProgressRadar alphas={project.alphas} />
+        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+          <Typography variant="h6" component="h2">
+            Avance por Alpha
+          </Typography>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={radarView}
+            onChange={(_, view) => view && setRadarView(view)}
+            aria-label="Vista del radar"
+          >
+            <ToggleButton value="2d">2D</ToggleButton>
+            <ToggleButton value="3d">3D</ToggleButton>
+          </ToggleButtonGroup>
+        </Stack>
+        {radarView === '2d' ? (
+          <ProgressRadar alphas={project.alphas} />
+        ) : (
+          <ProgressRadar3D alphas={project.alphas} snapshots={snapshots} />
+        )}
       </Paper>
 
       <Typography variant="h6" component="h2">
