@@ -19,3 +19,7 @@ ESSENCE-MVC/
 # Playwright
 frontend/test-results/
 frontend/playwright-report/
+
+# Local tool and IDE state
+.claude/settings.local.json
+*.DotSettings.user
