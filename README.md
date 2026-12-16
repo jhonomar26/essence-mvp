@@ -36,7 +36,7 @@ Detalle de las capas: [docs/architecture/ARQUITECTURA_GENERAL.md](docs/architect
 
 ## API
 
-Todas las rutas, salvo `register` y `login`, exigen sesión. Un proyecto ajeno responde 404.
+Todas las rutas, salvo `register` y `login`, exigen sesión. Un proyecto ajeno responde 404. `register` y `login` admiten 10 intentos por minuto por IP (429 al pasarse; `RateLimiting:AuthPermitPerMinute` lo cambia).
 
 | Método y ruta | Qué hace |
 |---|---|
