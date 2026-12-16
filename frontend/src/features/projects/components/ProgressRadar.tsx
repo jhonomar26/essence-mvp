@@ -1,6 +1,15 @@
-import { Box, Tooltip, useTheme } from '@mui/material';
+import { Box, Tooltip } from '@mui/material';
 
 type RadarAlpha = { alphaName: string; progress: number };
+
+// Theme colors as CSS variables: they follow the light/dark switch, unlike `theme.palette`.
+export const RADAR_COLORS = {
+  grid: 'var(--mui-palette-divider)',
+  text: 'var(--mui-palette-text-primary)',
+  textMuted: 'var(--mui-palette-text-secondary)',
+  series: 'var(--mui-palette-primary-main)',
+  surface: 'var(--mui-palette-background-paper)',
+};
 
 // SVG geometry, in viewBox units. Shared with the 3D view so every layer lines up.
 export const RADAR_WIDTH = 440;
@@ -21,8 +30,7 @@ const toPoints = (points: { x: number; y: number }[]) => points.map((p) => `${p.
 
 /** Rings, axes and alpha names. `compact` keeps only the outer ring (for the back layers of the 3D stack). */
 export function RadarGrid({ names, compact = false }: { names: string[]; compact?: boolean }) {
-  const theme = useTheme();
-  const grid = theme.palette.divider;
+  const grid = RADAR_COLORS.grid;
   const count = names.length;
 
   if (compact) {
@@ -48,7 +56,7 @@ export function RadarGrid({ names, compact = false }: { names: string[]; compact
         />
       ))}
       {RINGS.map((ring) => (
-        <text key={ring} x={CX + 4} y={CY - (RADIUS * ring) / 100 - 3} fontSize={10} fill={theme.palette.text.secondary}>
+        <text key={ring} x={CX + 4} y={CY - (RADIUS * ring) / 100 - 3} fontSize={10} fill={RADAR_COLORS.textMuted}>
           {ring}%
         </text>
       ))}
@@ -65,7 +73,7 @@ export function RadarGrid({ names, compact = false }: { names: string[]; compact
               textAnchor={anchor}
               dominantBaseline="middle"
               fontSize={12}
-              fill={theme.palette.text.primary}
+              fill={RADAR_COLORS.text}
             >
               {name}
             </text>
@@ -78,7 +86,7 @@ export function RadarGrid({ names, compact = false }: { names: string[]; compact
 
 /** The progress polygon. `progress` holds one 0-100 value per axis, in axis order. */
 export function RadarShape({ progress, opacity = 1 }: { progress: number[]; opacity?: number }) {
-  const series = useTheme().palette.primary.main;
+  const series = RADAR_COLORS.series;
   return (
     <polygon
       data-testid="progress-shape"
@@ -95,8 +103,7 @@ export function RadarShape({ progress, opacity = 1 }: { progress: number[]; opac
 
 /** One-series radar: one axis per alpha, 0-100% progress. Exact values live in the alpha cards. */
 export function ProgressRadar({ alphas }: { alphas: RadarAlpha[] }) {
-  const theme = useTheme();
-  const series = theme.palette.primary.main;
+  const series = RADAR_COLORS.series;
   const count = alphas.length;
 
   return (
@@ -117,7 +124,7 @@ export function ProgressRadar({ alphas }: { alphas: RadarAlpha[] }) {
             <g tabIndex={0} style={{ cursor: 'pointer' }}>
               {/* Hit area larger than the 8px marker so it is easy to hover. */}
               <circle cx={p.x} cy={p.y} r={12} fill="transparent" />
-              <circle cx={p.x} cy={p.y} r={4} fill={series} stroke={theme.palette.background.paper} strokeWidth={2} />
+              <circle cx={p.x} cy={p.y} r={4} fill={series} stroke={RADAR_COLORS.surface} strokeWidth={2} />
             </g>
           </Tooltip>
         );

@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { Box, Typography, useTheme } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import type { Snapshot } from '../../snapshots';
-import { RADAR_HEIGHT, RADAR_WIDTH, RadarGrid, RadarShape } from './ProgressRadar';
+import { RADAR_COLORS, RADAR_HEIGHT, RADAR_WIDTH, RadarGrid, RadarShape } from './ProgressRadar';
 
 type RadarAlpha = { alphaId: number; alphaName: string; progress: number };
 
@@ -17,7 +17,6 @@ const formatDate = (iso: string) => new Date(iso).toLocaleDateString('es', { dat
  * oldest snapshot at the back, current state in front. Drag or use the arrow keys to rotate.
  */
 export function ProgressRadar3D({ alphas, snapshots }: { alphas: RadarAlpha[]; snapshots: Snapshot[] }) {
-  const theme = useTheme();
   const [rotation, setRotation] = useState(START);
   const drag = useRef<{ x: number; y: number } | null>(null);
 
@@ -100,7 +99,7 @@ export function ProgressRadar3D({ alphas, snapshots }: { alphas: RadarAlpha[]; s
                     textAnchor="end"
                     fontSize={12}
                     fontWeight={i === last ? 600 : 400}
-                    fill={i === last ? theme.palette.text.primary : theme.palette.text.secondary}
+                    fill={i === last ? RADAR_COLORS.text : RADAR_COLORS.textMuted}
                   >
                     {layer.label}
                   </text>
