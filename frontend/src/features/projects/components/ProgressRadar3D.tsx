@@ -5,7 +5,7 @@ import { RADAR_HEIGHT, RADAR_WIDTH, RadarGrid, RadarShape } from './ProgressRada
 
 type RadarAlpha = { alphaId: number; alphaName: string; progress: number };
 
-const LAYER_GAP = 40; // px between snapshot layers along the depth axis
+const LAYER_GAP = 70; // px between snapshot layers along the depth axis
 const KEY_STEP = 10; // degrees per arrow key press
 const START = { x: -18, y: -35 };
 
@@ -90,18 +90,21 @@ export function ProgressRadar3D({ alphas, snapshots }: { alphas: RadarAlpha[]; s
             >
               <svg viewBox={`0 0 ${RADAR_WIDTH} ${RADAR_HEIGHT}`} width="100%" height="100%" overflow="visible">
                 <title>{layer.title}</title>
-                {i === last && <RadarGrid names={alphas.map((a) => a.alphaName)} />}
+                <RadarGrid names={alphas.map((a) => a.alphaName)} compact={i !== last} />
                 {/* One hue; older layers fade so the newest reads first. */}
                 <RadarShape progress={layer.progress} opacity={last === 0 ? 1 : 0.3 + (0.7 * i) / last} />
-                <text
-                  x={8}
-                  y={16}
-                  fontSize={12}
-                  fontWeight={i === last ? 600 : 400}
-                  fill={i === last ? theme.palette.text.primary : theme.palette.text.secondary}
-                >
-                  {layer.label}
-                </text>
+                {(i === 0 || i === last) && (
+                  <text
+                    x={RADAR_WIDTH - 8}
+                    y={16}
+                    textAnchor="end"
+                    fontSize={12}
+                    fontWeight={i === last ? 600 : 400}
+                    fill={i === last ? theme.palette.text.primary : theme.palette.text.secondary}
+                  >
+                    {layer.label}
+                  </text>
+                )}
               </svg>
             </Box>
           ))}

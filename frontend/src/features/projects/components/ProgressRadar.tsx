@@ -19,11 +19,22 @@ function polar(index: number, count: number, percent: number) {
 
 const toPoints = (points: { x: number; y: number }[]) => points.map((p) => `${p.x},${p.y}`).join(' ');
 
-/** Rings, axes and alpha names. */
-export function RadarGrid({ names }: { names: string[] }) {
+/** Rings, axes and alpha names. `compact` keeps only the outer ring (for the back layers of the 3D stack). */
+export function RadarGrid({ names, compact = false }: { names: string[]; compact?: boolean }) {
   const theme = useTheme();
   const grid = theme.palette.divider;
   const count = names.length;
+
+  if (compact) {
+    return (
+      <polygon
+        points={toPoints(names.map((_, i) => polar(i, count, 100)))}
+        fill="none"
+        stroke={grid}
+        strokeWidth={1}
+      />
+    );
+  }
 
   return (
     <g>
