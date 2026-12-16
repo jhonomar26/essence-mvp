@@ -1,719 +1,251 @@
 # Arquitectura General de EssenceMvp
 
-> **Desactualizado.** Este documento describe la etapa con vistas Razor y autenticación por cookie. Hoy la API es REST pura con token de sesión (`Authorization: Bearer`) y el frontend es React. Para el estado vigente ver el [README](../../README.md); este texto se reescribirá.
+Este documento es el mapa de la app completa: qué hace, cómo se reparte el código entre backend y frontend, y cómo viaja una petición de punta a punta. Para levantar el proyecto ver el [README](../../README.md) y la [guía del entorno](../guides/entorno-devcontainer.md).
 
+## 1. Qué hace la app
 
-## 🎯 Visión de Alto Nivel
+EssenceMvp evalúa la salud de un proyecto de software con el kernel OMG Essence:
 
-**EssenceMvp** es una herramienta para evaluar la **salud de proyectos OMG Essence** (7 Alphas, checklist de estados). 
-
-La aplicación sigue una **arquitectura en dos dominios**:
-
-- **Backend**: API REST construida en ASP.NET Core 8 con **Clean Architecture** (4 capas)
-- **Frontend**: SPA React 18 + TypeScript con arquitectura **feature-based**
-
-Ambos se comunican vía REST + CORS, con **cookie-based authentication**.
+- Cada proyecto tiene las **7 alphas** fijas (datos semilla de `db/essence_mvp_schema.sql`). Cada alpha tiene **estados** ordenados y cada estado tiene un **checklist**.
+- El usuario marca los ítems de un checklist. El sistema calcula el **estado actual** de la alpha de forma acumulativa: se avanza mientras todos los ítems del estado estén cumplidos y se frena en el primero incompleto.
+- Con el avance de las 7 alphas se calcula un **puntaje de salud** y su clasificación (`SALUDABLE`, `ACEPTABLE`, `EN RIESGO`, `CRÍTICO`).
+- Un **snapshot** congela ese puntaje y el detalle por alpha en un momento dado, para ver la evolución.
+- La pantalla de detalle muestra un **radar** del avance por alpha, en 2D, o en 3D como pila de capas (una por snapshot).
 
 ```
-┌─────────────────────────────────────┐
-│   NAVEGADOR / CLIENTE                │
-│   (React SPA en localhost:5173)      │
-└──────────────┬──────────────────────┘
-               │
-            CORS ✓
-         (withCredentials)
-               │
-┌──────────────▼──────────────────────┐
-│  BACKEND ASP.NET CORE (API-only)    │
-│  localhost:5070 / 7170 (HTTPS)      │
-│                                       │
-│  ┌─────────────────────────────────┐ │
-│  │ Presentación (Controllers)       │ │
-│  │ - ProjectHealthController        │ │
-│  │ - ProjectEvaluationController    │ │
-│  │ - ProjectSnapshotController      │ │
-│  └─────────────────────────────────┘ │
-│                                       │
-│  ┌─────────────────────────────────┐ │
-│  │ Aplicación (Business Services)  │ │
-│  │ - ProjectService                │ │
-│  │ - HealthCalculationService      │ │
-│  │ - AlphaEvaluationService        │ │
-│  └─────────────────────────────────┘ │
-│                                       │
-│  ┌─────────────────────────────────┐ │
-│  │ Dominio (Essence Logic)         │ │
-│  │ - Evaluación de Alphas          │ │
-│  │ - Cálculo de salud              │ │
-│  │ - Reglas SEMAT Essence          │ │
-│  └─────────────────────────────────┘ │
-│                                       │
-│  ┌─────────────────────────────────┐ │
-│  │ Infraestructura (EF Core)       │ │
-│  │ - EssenceDbContext              │ │
-│  │ - Entities, Migrations          │ │
-│  └─────────────────────────────────┘ │
-└──────────────┬──────────────────────┘
-               │
-    PostgreSQL 16
-               │
-        Base de datos
+┌────────────────────────────┐   HTTP + JSON    ┌──────────────────────────────┐
+│ Navegador                  │  Authorization:  │ API ASP.NET Core (.NET 10)   │
+│ React SPA  :5173           ├─ Bearer <token> ─►  :5070   controllers REST    │
+│ (Vite proxy: /api -> :5070)│                  │  Application -> Domain       │
+└────────────────────────────┘                  │  Infrastructure (EF Core)    │
+                                                └──────────────┬───────────────┘
+                                                               │ Npgsql
+                                                        ┌──────▼──────┐
+                                                        │ PostgreSQL  │
+                                                        └─────────────┘
 ```
 
----
+## 2. Backend
 
-## 📦 Backend: Clean Architecture (4 Capas)
+### 2.1 Proyectos y regla de dependencias
 
-### 1️⃣ **Capa de Presentación** 
-**Ubicación**: `src/EssenceMvp.Mvc/Controllers/`
-
-**Responsabilidad**: Recibir petición HTTP → mapear a dominios → delegar a servicios → retornar respuesta JSON.
-
-**Controllers API (solo 3)**:
-
-| Controller | Endpoint | Método | Autenticación | Propósito |
-|---|---|---|---|---|
-| `ProjectHealthController` | `/evaluation/health/{projectId}` | GET | ❌ No | Calcula salud SEMAT del proyecto |
-| `ProjectEvaluationController` | `/evaluation/alpha` | POST | ✅ Cookie | Evalúa respuestas de checklist |
-| `ProjectSnapshotController` | `/snapshots` | GET/POST | ✅ Cookie | Historial de evaluaciones |
-
-**Ejemplo real**:
-```csharp
-[Route("evaluation/health")]
-public class ProjectHealthController : Controller
-{
-    private readonly IHealthCalculationService _healthCalcService;
-
-    [HttpGet("{projectId}")]
-    public async Task<IActionResult> Get(int projectId)
-    {
-        var project = await _projects.GetByIdAsync(projectId);
-        if (project == null) return NotFound();
-
-        var healthScore = await _healthCalcService.CalculateProjectHealthAsync(projectId);
-        
-        return Json(new HealthResult
-        {
-            HealthScore = healthScore.HealthScore,
-            Classification = healthScore.Classification,
-            AlphaDetails = healthScore.AlphaProgresses
-        });
-    }
-}
+```
+        EssenceMvp.Mvc  (API REST, composición)
+         │            │
+         ▼            ▼
+ Infrastructure ──► Application ──► Domain
 ```
 
----
+La regla de Clean Architecture: **las dependencias apuntan hacia adentro**. `Domain` no referencia nada; `Application` solo conoce a `Domain` y define las interfaces de repositorio (`Abstractions/`); `Infrastructure` las implementa; `Mvc` es el punto de entrada y conecta todo en `Program.cs` mediante `AddApplication` y `AddInfrastructure`. Lo verificable en los `.csproj`: `Application` -> `Domain`; `Infrastructure` -> `Domain` y `Application`; `Mvc` -> `Application` e `Infrastructure`.
 
-### 2️⃣ **Capa de Aplicación**
-**Ubicación**: `src/EssenceMvp.Application/Services/`
-
-**Responsabilidad**: Orquestación de lógica, coordinación entre capas.
-
-**Servicios principales**:
-
-| Servicio | Interfaz | Propósito |
-|---|---|---|
-| `ProjectService` | `IProjectService` | CRUD de proyectos, acceso DB |
-| `HealthCalculationService` | `IHealthCalculationService` | Cálculo agregado de salud |
-| `AlphaEvaluationService` | `IAlphaEvaluationService` | **Evaluación de estados SEMAT** |
-| `SnapshotService` | `ISnapshotService` | Gestión de snapshots históricos |
-| `AuthService` | `IAuthService` | Autenticación de usuarios |
-
-**Patrón Interfaces-First**:
-```csharp
-// Interfaz (contrato)
-public interface IHealthCalculationService
-{
-    Task<HealthScore> CalculateProjectHealthAsync(int projectId);
-}
-
-// Implementación (puede cambiar sin afectar a quien la usa)
-public class HealthCalculationService : IHealthCalculationService
-{
-    private readonly IProjectRepository _projects;
-    private readonly IAlphaEvaluationService _alphaEval;
-
-    public async Task<HealthScore> CalculateProjectHealthAsync(int projectId)
-    {
-        var alphaProgresses = new List<AlphaProgress>();
-        
-        // Calcula progreso para cada uno de los 7 alphas
-        for (int i = 1; i <= 7; i++)
-        {
-            var result = await _alphaEval.CalculateAsync(projectId, i);
-            alphaProgresses.Add(new AlphaProgress
-            {
-                AlphaId = i,
-                CurrentStateNumber = result.CurrentStateNumber,
-                MaxStateNumber = 6, // SEMAT Essence estándar
-                Progress = (result.CurrentStateNumber * 100) / 6
-            });
-        }
-
-        return new HealthScore
-        {
-            HealthScore = (int)alphaProgresses.Average(x => x.Progress),
-            AlphaProgresses = alphaProgresses
-        };
-    }
-}
-```
-
----
-
-### 3️⃣ **Capa de Dominio**
-**Ubicación**: Embebida en `Application/Services/` (específicamente `AlphaEvaluationService`)
-
-**Responsabilidad**: Reglas de negocio SEMAT Essence, sin conocer HTTP ni DB.
-
-**Lógica de evaluación de Alpha** (el corazón de la app):
-
-```csharp
-public class AlphaEvaluationService : IAlphaEvaluationService
-{
-    public async Task<AlphaStateResult> CalculateAsync(int projectId, int alphaId)
-    {
-        // REGLA SEMAT: Un Alpha está en Estado N si y solo si
-        // TODOS los checklists de estados 1..N están completados.
-        
-        var alpha = await _db.Alphas
-            .Include(a => a.States.OrderBy(s => s.StateNumber))
-            .ThenInclude(s => s.Checklists)
-            .FirstOrDefaultAsync(a => a.Id == alphaId);
-
-        short currentState = 0;
-
-        foreach (var state in alpha.States)
-        {
-            // Para cada estado, obtén sus checklists
-            var checklistIds = state.Checklists.Select(c => c.Id).ToList();
-            var responses = await _db.ChecklistResponses
-                .Where(r => r.ProjectId == projectId && checklistIds.Contains(r.StateChecklistId))
-                .ToListAsync();
-
-            // ¿Todos los checklists completados?
-            bool stateComplete = state.Checklists.All(c =>
-                responses.Any(r => r.StateChecklistId == c.Id && r.IsAchieved)
-            );
-
-            if (!stateComplete) break; // Detén en primer incompleto
-            currentState = state.StateNumber;
-        }
-
-        return new AlphaStateResult
-        {
-            AlphaId = alphaId,
-            CurrentStateNumber = currentState,
-            MaxStateNumber = 6,
-            Status = currentState switch
-            {
-                0 => HealthStatus.Red,
-                1 or 2 => HealthStatus.Red,
-                3 => HealthStatus.Yellow,
-                4 or 5 => HealthStatus.Yellow,
-                6 => HealthStatus.Green,
-                _ => HealthStatus.Red
-            }
-        };
-    }
-}
-```
-
-**Características**:
-- ✅ No depende de ASP.NET, HTTP, ni controladores
-- ✅ Puede testearse sin base de datos (mockeando repositories)
-- ✅ Cambios en reglas SEMAT → solo toca este servicio
-
----
-
-### 4️⃣ **Capa de Infraestructura**
-**Ubicación**: `src/EssenceMvp.Infrastructure/`
-
-**Responsabilidad**: Acceso a datos, persistencia, abstracciones de frameworks.
-
-**Componentes**:
-
-| Componente | Propósito |
+| Proyecto | Qué vive ahí |
 |---|---|
-| `EssenceDbContext` | DbContext de Entity Framework |
-| `Entities/` | Mapeos C# → Tablas PostgreSQL |
-| `Repositories/` | Acceso a datos (si aplica) |
-| `Migrations/` | Versionado de schema |
+| `src/EssenceMvp.Domain` | Entidades `Alpha`, `AlphaState`, `StateChecklist`, `Project`, `ProjectAlphaStatus`, `ChecklistResponse`, `HealthReport`, `AppUser`, `UserSession`; enum `HealthStatus` (`green`, `yellow`, `red`). Sin lógica de infraestructura. |
+| `src/EssenceMvp.Application` | Servicios (`AuthService`, `ProjectService`, `AlphaEvaluationService`, `HealthCalculationService`, `ProjectDetailComposerService`, `SnapshotService`, `SessionTokenService`...), DTOs, validadores FluentValidation (`LoginRequestValidator`, `RegisterRequestValidator`, `CreateProjectRequestValidator`), `NotFoundException` e interfaces `I*Repository`. |
+| `src/EssenceMvp.Infrastructure` | `EssenceDbContext`, configuraciones EF por entidad (`Persistence/Configurations/`) y repositorios (`ProjectRepository`, `AlphaRepository`, `HealthReportRepository`, `UserSessionRepository`...). |
+| `src/EssenceMvp.Mvc` | Controllers, `Auth/SessionTokenAuthenticationHandler`, `Errors/ApiExceptionHandler`, `Filters/FluentValidationActionFilter`, `Models/` (request/response de evaluación y salud), `Validators/EvaluateChecklistViewModelValidator`, `Program.cs`. |
 
-**Entities principales**:
+Aunque el proyecto se llama `Mvc`, **no hay vistas**: solo controllers que devuelven JSON.
 
-```
-AppUser
-  ├── Projects (1:N)
-  │    ├── ProjectAlphaStatus (1:N)
-  │    ├── ChecklistResponses (1:N)
-  │    └── HealthReports (1:N)
-  │
-Alpha (7 fijos, seeded)
-  ├── AlphaStates (6 por alpha)
-  │    └── StateChecklists (múltiples)
-  │
-ChecklistResponse
-  └── Mapeo: ProjectId + StateChecklistId + IsAchieved
-```
+### 2.2 Lógica de negocio central
 
-**Configuración PostgreSQL**:
-```csharp
-public class EssenceDbContext : DbContext
-{
-    public DbSet<AppUser> Users { get; set; }
-    public DbSet<Project> Projects { get; set; }
-    public DbSet<Alpha> Alphas { get; set; }
-    public DbSet<AlphaState> AlphaStates { get; set; }
-    public DbSet<StateChecklist> StateChecklists { get; set; }
-    public DbSet<ChecklistResponse> ChecklistResponses { get; set; }
-    public DbSet<ProjectAlphaStatus> ProjectAlphaStatuses { get; set; }
-    public DbSet<HealthReport> HealthReports { get; set; }
+- **Estado de una alpha** (`AlphaEvaluationService.CalculateAsync`): recorre los estados por `StateNumber`; el estado actual es el último cuyo checklist está 100% cumplido, sin saltarse ninguno.
+- **Salud** (`HealthCalculationService.CalculateProjectHealthAsync`):
+  1. progreso por alpha = `estadoActual / totalEstados * 100`;
+  2. promedio de las 7 alphas;
+  3. dispersión = `max - min` de los progresos, y penalización = `dispersión * 0.2`;
+  4. `HealthScore = promedio - penalización`, acotado a 0-100;
+  5. clasificación: `>= 80` SALUDABLE, `>= 60` ACEPTABLE, `>= 40` EN RIESGO, resto CRÍTICO.
+- **Semáforo del snapshot** (`SnapshotService.CreateSnapshotAsync`): `>= 80` green, `>= 60` yellow, resto red.
+- **Crear proyecto** (`ProjectService.CreateProjectAsync`): guarda el proyecto y crea un `ProjectAlphaStatus` en estado 0 por cada alpha.
 
-    protected override void OnModelCreating(ModelBuilder builder)
-    {
-        // Mapeos, seeding, enums, etc.
-        builder.Entity<AppUser>().HasMany(u => u.Projects)
-            .WithOne(p => p.User)
-            .HasForeignKey(p => p.UserId);
+## 3. Frontend
 
-        // Seed data para los 7 alphas + estados + checklists
-        SeedData(builder);
-    }
-}
-```
-
----
-
-## 🎨 Frontend: React Feature-Based
-
-**Ubicación**: `frontend/`
-
-**Stack**:
-- React 18 + TypeScript
-- Vite (build/dev server)
-- TanStack Query v5 (server state)
-- Zustand (client state)
-- Axios (HTTP client con interceptors)
-- react-router-dom v6 (routing)
-- Tailwind CSS v4 (styling)
-
-### Estructura de Carpetas
+`frontend/` es una SPA con React 19, TypeScript, Vite, MUI, TanStack Query, Zustand, React Hook Form + Zod y React Router.
 
 ```
 frontend/src/
-│
-├── app/                           ← Arranque de la app
-│   ├── providers/AppProviders.tsx (QueryClientProvider, RouterProvider)
-│   ├── router/
-│   │   ├── router.tsx             (definición de rutas)
-│   │   └── paths.ts               (constantes de paths)
-│   └── layout/
-│       ├── MainLayout.tsx         (para rutas autenticadas)
-│       └── AuthLayout.tsx         (para login/register)
-│
-├── features/                      ← Dominio por feature
-│   ├── auth/
-│   │   ├── components/
-│   │   ├── hooks/
-│   │   ├── services/
-│   │   ├── types/
-│   │   └── index.ts
-│   │
-│   ├── projects/
-│   │   ├── components/ProjectList.tsx
-│   │   ├── components/ProjectCard.tsx
-│   │   ├── services/projectApi.ts
-│   │   ├── types/project.ts
-│   │   └── hooks/useProjects.ts
-│   │
-│   ├── health/
-│   │   ├── components/HealthDashboard.tsx
-│   │   ├── services/healthApi.ts  (← WIRED: GET /evaluation/health/{id})
-│   │   ├── types/health.ts
-│   │   └── hooks/useProjectHealth.ts
-│   │
-│   ├── evaluation/
-│   │   ├── components/EvaluationForm.tsx
-│   │   ├── services/evaluationApi.ts
-│   │   ├── types/evaluation.ts
-│   │   └── hooks/useEvaluation.ts
-│   │
-│   └── snapshots/
-│       ├── components/SnapshotList.tsx
-│       ├── services/snapshotApi.ts
-│       └── types/snapshot.ts
-│
-├── shared/                        ← Código reutilizable
-│   ├── api/
-│   │   └── client.ts              (Axios instance configurada)
-│   ├── components/
-│   │   ├── ui/                    (Buttons, Forms, Modals, etc.)
-│   │   └── feedback/              (Loading, Error, Empty states)
-│   ├── lib/
-│   │   └── queryClient.ts         (TanStack Query config)
-│   ├── hooks/                     (useApi, useFetch custom)
-│   └── types/
-│       └── api.ts                 (tipos compartidos)
-│
-├── stores/                        ← Estado global (Zustand)
-│   ├── useAuthStore.ts            (auth state, logout, etc.)
-│   └── useUIStore.ts              (theme, sidebar collapsed, etc.)
-│
-├── App.tsx                        ← Componente raíz
-├── main.tsx                       ← Entry point
-└── index.css                      (@import "tailwindcss";)
+  main.tsx, App.tsx
+  app/
+    router/      router.tsx, paths.ts, ProtectedRoute.tsx
+    layout/      AuthLayout, MainLayout, BrandMark
+    providers/   AppProviders (ThemeProvider + QueryClientProvider)
+    theme/       theme.ts (MUI con variables CSS)
+  features/                      # una carpeta por dominio, cada una con index.ts
+    auth/        LoginForm, RegisterForm, useLogin, useRegister, authApi
+    projects/    ProjectsPage, ProjectDetailPage, ProgressRadar(3D), diálogos de crear/borrar
+    evaluation/  EvaluateAlphaDialog, useEvaluateAlpha, evaluationApi
+    snapshots/   SnapshotHistory, useSnapshots, snapshotsApi
+  shared/
+    api/client.ts                # instancia axios única
+    lib/         queryClient.ts, healthStatus.ts
+    components/ui/, types/
+  stores/useAuthStore.ts         # Zustand con persist (clave "auth")
 ```
 
-### Client HTTP (Axios)
+Cada feature sigue el mismo patrón: `services/*Api.ts` (llamadas HTTP tipadas) -> `hooks/*` (TanStack Query) -> `components/*`. Los componentes nunca llaman a axios directamente.
 
-```typescript
-// shared/api/client.ts
-import axios from 'axios';
+### 3.1 Flujo de datos
 
-export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5070',
-  withCredentials: true, // ← Crucial para cookies de auth
-});
+- **Estado del servidor**: TanStack Query (`useQuery` para leer, `useMutation` para escribir). Las mutaciones invalidan la clave afectada (por ejemplo `['snapshots', projectId]` o la del detalle del proyecto) y la pantalla se refresca sola.
+- **Estado de sesión**: Zustand en `stores/useAuthStore.ts` (`token`, `user`, `isAuthenticated`), persistido en `localStorage`.
+- **Cliente HTTP** (`shared/api/client.ts`): `baseURL` sale de `VITE_API_BASE_URL` (`/api` en `.env.development`, atravesando el proxy de Vite que quita el prefijo y reenvía a `API_PROXY_TARGET`, por defecto `http://localhost:5070`). Un interceptor de request agrega `Authorization: Bearer <token>`; uno de response, ante un **401**, ejecuta `clear()` del store y redirige a `/login`.
 
-// Interceptor para manejar 302/401 de login
-apiClient.interceptors.response.use(
-  response => response,
-  error => {
-    if (error.response?.status === 401 || error.response?.status === 302) {
-      // Redirige a login o limpia auth
-      window.location.href = '/login';
-    }
-    return Promise.reject(error);
-  }
-);
+### 3.2 Rutas
 
-export default apiClient;
-```
+`router.tsx` define `/` (redirige a `/projects`), `/login`, `/register`, `/projects` y `/projects/:projectId`. Las dos últimas van envueltas en `ProtectedRoute`, que lee `isAuthenticated` del store y, si es falso, hace `Navigate` a `/login`. Los paths viven en `paths.ts`.
 
-### Ejemplo: Hook de Datos (TanStack Query)
+### 3.3 Tema y modo oscuro
 
-```typescript
-// features/health/hooks/useProjectHealth.ts
-import { useQuery } from '@tanstack/react-query';
-import { getProjectHealth } from '../services/healthApi';
+`app/theme/theme.ts` usa `cssVariables: { colorSchemeSelector: 'class' }` y define las paletas `light` y `dark`. MUI expone todo como variables CSS y aplica la clase `.dark` en `<html>`, así que el modo cambia en caliente sin recrear el tema. El modo por defecto es el del sistema y la elección se guarda en `localStorage` (`mui-mode`). `shared/components/ui/ColorModeToggle` es el interruptor.
 
-export function useProjectHealth(projectId: number) {
-  return useQuery({
-    queryKey: ['health', projectId],
-    queryFn: () => getProjectHealth(projectId),
-    staleTime: 5 * 60 * 1000, // 5 min cache
-  });
-}
+## 4. Autenticación
 
-// features/health/services/healthApi.ts
-import apiClient from '../../../shared/api/client';
-import type { HealthResult } from '../types/health';
+Es un **token de sesión opaco**, no un JWT.
 
-export async function getProjectHealth(projectId: number): Promise<HealthResult> {
-  const response = await apiClient.get<HealthResult>(
-    `/evaluation/health/${projectId}`
-  );
-  return response.data;
-}
-```
+- **Emisión** (`AuthService.CreateSessionAsync`): genera 32 bytes aleatorios en Base64 (`SessionTokenService.GenerateToken`), guarda su **hash SHA-256** en `user_session.refresh_token_hash` con `ExpiresAt = ahora + 8 h`, y devuelve el token en claro una sola vez (`AuthResponse(token, user)`). El servidor nunca guarda el token en claro.
+- **Contraseñas**: `PasswordHasher<AppUser>` de ASP.NET Core Identity (hash con sal e iteraciones); se guarda en `app_user.password_hash`. El email se normaliza a minúsculas.
+- **Validación por petición** (`SessionTokenAuthenticationHandler`, esquema `"SessionToken"`, registrado como esquema por defecto en `Program.cs`):
+  1. lee `Authorization: Bearer <token>`; si falta o está vacío, `NoResult` (la petición queda anónima y los endpoints protegidos responden 401);
+  2. calcula el hash y busca la sesión con `IUserSessionRepository.GetByTokenHashAsync`;
+  3. si no existe, `RevokedAt != null` o `ExpiresAt <= UtcNow`, falla con "Invalid or expired session token." (401);
+  4. si es válida, arma un `ClaimsPrincipal` con un único claim `NameIdentifier` = `AppUserId`.
+- **Logout** (`POST /auth/logout`): hace hash del token del header y marca la sesión como revocada.
+- **Frontend**: guarda el token en el store, lo manda en cada request y, ante cualquier 401, limpia la sesión y vuelve a `/login`.
+- **Propiedad de los datos**: todos los controllers de proyecto leen el `UserId` del claim. `ProjectService.EnsureOwnedAsync` y `IProjectRepository.GetByIdForUserAsync` filtran por usuario; si el proyecto no existe **o es de otro usuario**, lanzan `NotFoundException` y la respuesta es **404**, para no revelar que el recurso existe.
 
-### Componente que lo usa
+## 5. Flujos de punta a punta
 
-```typescript
-// features/health/components/HealthDashboard.tsx
-import { useProjectHealth } from '../hooks/useProjectHealth';
+### 5.1 Registro e inicio de sesión
 
-export function HealthDashboard({ projectId }: { projectId: number }) {
-  const { data: health, isLoading, error } = useProjectHealth(projectId);
+1. `RegisterForm`/`LoginForm` (React Hook Form + Zod) llaman a `useRegister`/`useLogin` -> `authApi.register`/`login` -> `POST /auth/register` o `/auth/login`.
+2. `FluentValidationActionFilter` valida el body con `RegisterRequestValidator`/`LoginRequestValidator`; si falla, 400 con `ValidationProblemDetails`.
+3. `AccountController` llama a `AuthService`: registrar (409 si el email ya existe) o autenticar (401 si las credenciales no coinciden), y luego `CreateSessionAsync`.
+4. Responde `AuthResponse { token, user }` (201 en registro, 200 en login).
+5. `onSuccess` del hook: `useAuthStore.setSession(token, user)` y navegación a `/projects`.
 
-  if (isLoading) return <div>Cargando...</div>;
-  if (error) return <div>Error: {error.message}</div>;
-  if (!health) return <div>Sin datos</div>;
+### 5.2 Crear un proyecto
 
-  return (
-    <div className="p-6">
-      <h2 className="text-2xl font-bold">Salud del Proyecto</h2>
-      <div className="grid grid-cols-7 gap-4 mt-4">
-        {health.alphaDetails.map(alpha => (
-          <div key={alpha.alphaId} className="p-4 border rounded">
-            <div className="font-semibold">{alpha.alphaName}</div>
-            <div className="text-sm text-gray-600">
-              {alpha.currentStateNumber}/{alpha.maxStateNumber}
-            </div>
-            <div className="w-full bg-gray-200 rounded mt-2 h-2">
-              <div
-                className="bg-green-500 h-2 rounded"
-                style={{ width: `${alpha.progress}%` }}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-```
+1. `CreateProjectDialog` -> `useCreateProject` -> `POST /projects` con `name`, `description`, `phase`.
+2. `ProjectsController.Create` (validado por `CreateProjectRequestValidator`) llama a `ProjectService.CreateProjectAsync`.
+3. Se inserta el `Project` y se crean los 7 `ProjectAlphaStatus` en estado 0.
+4. 201 con `ProjectResponse`; el hook invalida la lista y `ProjectsPage` se actualiza.
 
----
+### 5.3 Abrir el detalle de un proyecto
 
-## 🔄 Flujo End-to-End: Desde React hasta PostgreSQL
+1. `ProjectDetailPage` -> `useProjectDetail` -> `GET /projects/{projectId}`.
+2. `ProjectsController.Detail` llama a `ProjectDetailComposerService.GetProjectDetailAsync`. Si devuelve `null` (inexistente o ajeno), lanza `NotFoundException` -> 404.
+3. El compositor reúne: el proyecto, el progreso por alpha, la salud (`HealthCalculationService`), los checklists de cada alpha y los snapshots recientes (`SnapshotService.GetHistoryAsync`).
+4. La página dibuja la salud, las alphas, el radar (`ProgressRadar` 2D o `ProgressRadar3D`, alternables con un `ToggleButtonGroup`) y `SnapshotHistory`.
 
-### Caso de uso: Usuario abre dashboard de salud
+### 5.4 Evaluar una alpha
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│ 1. USUARIO en React (Frontend)                                   │
-│    • Navega a /projects/123/health                               │
-│    • Se renderiza <HealthDashboard projectId={123} />           │
-└──────────────────────┬──────────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────────┐
-│ 2. Hook React: useProjectHealth(123)                             │
-│    • TanStack Query ejecuta queryFn                              │
-│    • Llama: getProjectHealth(123)                                │
-└──────────────────────┬──────────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────────┐
-│ 3. Axios Client Request                                          │
-│    • GET http://localhost:5070/evaluation/health/123             │
-│    • Headers: { withCredentials: true, ... }                     │
-│    • Incluye cookie de sesión del usuario                        │
-└──────────────────────┬──────────────────────────────────────────┘
-                       │
-                  CORS Check
-         ✓ Origin: http://localhost:5173
-         ✓ Credenciales permitidas
-                       │
-┌──────────────────────▼──────────────────────────────────────────┐
-│ 4. ASP.NET Core - Middleware                                     │
-│    • CORS Middleware: valida origen (OK)                         │
-│    • Auth Middleware: extrae cookie → claimsPrincipal            │
-│    • Routing: mapea a ProjectHealthController.Get(123)           │
-└──────────────────────┬──────────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────────┐
-│ 5. Presentación - ProjectHealthController                        │
-│    public async Task<IActionResult> Get(int projectId)           │
-│    {                                                              │
-│        var project = await _projects.GetByIdAsync(projectId);   │
-│        var healthScore = await _healthCalcService               │
-│            .CalculateProjectHealthAsync(projectId);              │
-│        return Json(healthScore);                                 │
-│    }                                                              │
-└──────────────┬──────────────────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────────┐
-│ 6. Aplicación - HealthCalculationService                         │
-│    public async Task<HealthScore> CalculateProjectHealthAsync   │
-│    {                                                              │
-│        for (int i = 1; i <= 7; i++)                             │
-│        {                                                          │
-│            var result = await _alphaEval.CalculateAsync(pId, i);│
-│            // Construye resumen de cada alpha                    │
-│        }                                                          │
-│        return new HealthScore { ... };                           │
-│    }                                                              │
-└──────────────┬──────────────────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────────┐
-│ 7. Dominio - AlphaEvaluationService (LÓGICA PURA)               │
-│                                                                   │
-│    Para cada Alpha i:                                            │
-│    • Obtén todos sus AlphaStates (1..6)                          │
-│    • Para cada State, obtén sus StateChecklists                  │
-│    • Consigue las ChecklistResponses del usuario                 │
-│    • Verifica: ¿Todos los checklists del state completados?     │
-│    • Retorna: currentStateNumber                                 │
-│                                                                   │
-│    REGLA SEMAT: currentState = min(5) para status=Green          │
-└──────────────┬──────────────────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────────┐
-│ 8. Infraestructura - EF Core → PostgreSQL                        │
-│                                                                   │
-│    SELECT * FROM alphas WHERE id = i;                            │
-│    SELECT * FROM alpha_states WHERE alpha_id = i ORDER BY num;  │
-│    SELECT * FROM state_checklists WHERE state_id = s;           │
-│    SELECT * FROM checklist_responses                             │
-│        WHERE project_id = 123 AND state_checklist_id IN (...);  │
-│                                                                   │
-│    ← EF Core traduce LINQ a SQL                                  │
-│    ← Npgsql ejecuta en PostgreSQL                                │
-│    ← Mapea resultados a entities C#                              │
-└──────────────┬──────────────────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────────┐
-│ 9. VUELTA - Construcción de Response                             │
-│                                                                   │
-│    Dominio retorna AlphaStateResult[] a Aplicación               │
-│    Aplicación agrega metadata (progress %, classification)       │
-│    Controller serializa a JSON: HealthResult                     │
-└──────────────┬──────────────────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────────┐
-│ 10. Respuesta HTTP                                               │
-│                                                                   │
-│    200 OK                                                         │
-│    Content-Type: application/json                                │
-│    {                                                              │
-│      "healthScore": 72,                                          │
-│      "classification": "Green",                                  │
-│      "alphaDetails": [                                           │
-│        {                                                          │
-│          "alphaId": 1,                                           │
-│          "alphaName": "Stakeholders",                            │
-│          "currentStateNumber": 5,                                │
-│          "maxStateNumber": 6,                                    │
-│          "progress": 83                                          │
-│        },                                                         │
-│        ...                                                        │
-│      ]                                                            │
-│    }                                                              │
-└──────────────┬──────────────────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────────┐
-│ 11. React - Axios Response Handler                               │
-│                                                                   │
-│    apiClient interceptor procesa respuesta                       │
-│    TanStack Query cachea en memoria                              │
-│    Component re-renderiza con data                               │
-└──────────────┬──────────────────────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────────────┐
-│ 12. UI Renderizado                                               │
-│                                                                   │
-│    <HealthDashboard /> recibe { data: HealthResult }             │
-│    Renderiza 7 cards con barras de progreso                      │
-│    Usuario ve: Stakeholders (83%), ...                           │
-└──────────────────────────────────────────────────────────────────┘
+EvaluateAlphaDialog ──► useEvaluateAlpha ──► POST /evaluation/alpha
+        │                                          │
+        │                          AlphaEvaluationController.Evaluate
+        │                          1. ProjectService.EnsureOwnedAsync   (404 si ajeno)
+        │                          2. SaveChecklistResponsesAsync       (upsert por StateChecklistId)
+        │                          3. AlphaEvaluationService.CalculateAsync
+        │                          4. IProjectAlphaStatusRepository.UpdateCurrentStateAsync
+        ◄───────────── AlphaStateResult (estado actual, nombre, máximo)
+onSuccess -> onSaved() -> invalida la query del detalle -> la UI se recalcula
 ```
 
----
+El body es `{ projectId, alphaId, answers: [{ stateChecklistId, isAchieved, notes }] }`, validado por `EvaluateChecklistViewModelValidator` (ids > 0, `answers` no vacío, `notes` hasta 1000 caracteres).
 
-## 🔐 Autenticación y Seguridad
+### 5.5 Guardar un snapshot
 
-### Flujo de Login
+1. Botón "Guardar snapshot" de `SnapshotHistory` -> `useCreateSnapshot` -> `POST /projects/{projectId}/snapshots`.
+2. `ProjectSnapshotController.Create` -> `SnapshotService.CreateSnapshotAsync`: verifica propiedad (404 si ajeno), recalcula la salud, calcula el semáforo y persiste un `HealthReport` con `AlphaDetails` serializado a JSON.
+3. Responde `SnapshotSummaryDto`; el hook invalida `['snapshots', projectId]`. Como `ProjectDetailPage` comparte esa query, el radar 3D suma la nueva capa.
+4. `GET` del historial devuelve los **10 más recientes**; `DELETE .../{snapshotId}` borra uno (404 si el snapshot no pertenece al proyecto).
+
+## 6. Aspectos transversales
+
+- **Errores** (`Errors/ApiExceptionHandler`, `IExceptionHandler` + `AddProblemDetails`): único punto donde una excepción se vuelve HTTP. `NotFoundException` -> 404 con su mensaje como `title`; cualquier otra -> 500 con título genérico (sin filtrar detalles) y se registra con `LogError`. El formato es `ProblemDetails`.
+- **Validación** (`Filters/FluentValidationActionFilter`, registrado global en `AddControllers`): para cada argumento de la acción busca un `IValidator<T>`, vuelca los errores al `ModelState` y responde 400 con `ValidationProblemDetails`. Los validadores se registran por ensamblado en Application y en Mvc.
+- **CORS**: política `FrontendDev`, origen `http://localhost:5173`, cualquier header y método. Sin credenciales, porque no hay cookies.
+- **Pipeline** (`Program.cs`): `UseExceptionHandler` -> `UseHttpsRedirection` -> `UseRouting` -> `UseCors` -> `UseAuthentication` -> `UseAuthorization` -> `MapControllers`.
+- **Configuración**: la cadena `ConnectionStrings:DefaultConnection` está en `appsettings.json` y `appsettings.Development.json`. Se sobreescribe con la variable de entorno `ConnectionStrings__DefaultConnection` (así lo hace el compose del devcontainer). `AddInfrastructure` mapea el enum `health_status` con `NpgsqlDataSourceBuilder.MapEnum`.
+- **Enums en JSON**: no hay `JsonStringEnumConverter`, así que `HealthStatus` viaja como índice numérico en los endpoints sin conversor; el frontend lo traduce con `healthStatusFromIndex` (`shared/lib/healthStatus.ts`).
+
+## 7. Endpoints
+
+Esquema `SessionToken` en todos los protegidos. Un recurso de otro usuario responde 404.
+
+| Método | Ruta | Auth | Controller |
+|---|---|---|---|
+| POST | `/auth/register` | No | `AccountController` |
+| POST | `/auth/login` | No | `AccountController` |
+| POST | `/auth/logout` | Sí | `AccountController` |
+| GET | `/auth/me` | Sí | `AccountController` |
+| GET | `/projects` | Sí | `ProjectsController` |
+| POST | `/projects` | Sí | `ProjectsController` |
+| GET | `/projects/{projectId}` | Sí | `ProjectsController` |
+| DELETE | `/projects/{projectId}` | Sí | `ProjectsController` |
+| GET | `/projects/{projectId}/snapshots` | Sí | `ProjectSnapshotController` |
+| POST | `/projects/{projectId}/snapshots` | Sí | `ProjectSnapshotController` |
+| DELETE | `/projects/{projectId}/snapshots/{snapshotId}` | Sí | `ProjectSnapshotController` |
+| POST | `/evaluation/alpha` | Sí | `AlphaEvaluationController` (en `ProjectEvaluationController.cs`) |
+| GET | `/evaluation/health/{projectId}` | Sí | `ProjectHealthController` |
+
+`GET /evaluation/health/{projectId}` existe en la API pero el frontend actual no lo usa: la salud ya viene dentro del detalle del proyecto.
+
+## 8. Datos
+
+La fuente de verdad es `db/essence_mvp_schema.sql` (schema + semillas); `EssenceDbContext` y las configuraciones EF lo reflejan.
 
 ```
-React Login Form
-  ↓
-POST /api/auth/login { email, password }
-  ↓
-ASP.NET Core - AccountController.Login()
-  ↓
-IAuthService.AuthenticateAsync()
-  ↓
-EF Core busca usuario en DB
-  ↓
-Verifica password (hash)
-  ↓
-Crea ClaimsPrincipal + Cookie
-  ↓
-200 OK + Set-Cookie: .AspNetCore.Cookies=...
-  ↓
-React recibe cookie (automático con withCredentials: true)
-  ↓
-Siguientes requests incluyen cookie automáticamente
+app_user 1──* user_session            (ON DELETE CASCADE)
+app_user 1──* project                 (ON DELETE CASCADE)
+project  1──* project_alpha_status    (UNIQUE project_id+alpha_id, CASCADE)
+project  1──* checklist_response      (UNIQUE project_id+state_checklist_id, CASCADE)
+project  1──* health_report           (CASCADE)
+alpha 1──* alpha_state 1──* state_checklist     (catálogo semilla)
 ```
 
-**Cookie config** (en `Program.cs`):
-```csharp
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options =>
-    {
-        options.LoginPath = "/Account/Login";
-        options.ExpireTimeSpan = TimeSpan.FromHours(8);
-        options.SlidingExpiration = true;
-    });
-```
-
-**CORS permitido solo para FrontendDev**:
-```csharp
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("FrontendDev", policy =>
-    {
-        policy.WithOrigins("http://localhost:5173")
-            .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials();  // ← Crucial para cookies
-    });
-});
-```
-
----
-
-## 📊 Stack Tecnológico Completo
-
-### Backend
-
-| Capa | Tecnología | Propósito |
-|---|---|---|
-| **Web Framework** | ASP.NET Core 8 | HTTP server, routing, middleware |
-| **Lenguaje** | C# | OOP, LINQ, async/await |
-| **ORM** | Entity Framework Core 8 | Mapeo relacional |
-| **Driver DB** | Npgsql | Conexión PostgreSQL |
-| **Database** | PostgreSQL 16 | RDBMS |
-| **Authentication** | Cookies | Session management |
-| **Testing** | xUnit + Moq | Unit tests (futuro) |
-
-### Frontend
-
-| Capa | Tecnología | Propósito |
-|---|---|---|
-| **Framework** | React 18 | UI components |
-| **Lenguaje** | TypeScript | Type safety |
-| **Build Tool** | Vite | Bundling, dev server |
-| **HTTP Client** | Axios | REST calls |
-| **Server State** | TanStack Query v5 | Caching, sync |
-| **Client State** | Zustand | Global state |
-| **Routing** | react-router-dom v6 | SPA navigation |
-| **Styling** | Tailwind CSS v4 | Utility CSS |
-| **Package Manager** | pnpm | Faster than npm |
-
----
-
-## ✅ Ventajas de Esta Arquitectura
-
-| Aspecto | Beneficio |
+| Tabla | Para qué |
 |---|---|
-| **Separación Backend/Frontend** | Fácil evolucionar cada lado independientemente |
-| **Clean Architecture** | Testeable, mantenible, agnóstico a frameworks |
-| **Feature-Based Frontend** | Escalable, organizado por dominio, no por tecnología |
-| **REST API** | Compatible con cualquier cliente (móvil, web, escritorio) |
-| **TanStack Query** | Sincronización automática, caching, optimístico |
-| **TypeScript both sides** | Type safety end-to-end |
+| `alpha`, `alpha_state`, `state_checklist` | Catálogo Essence: 7 alphas, sus estados (`UNIQUE alpha_id, state_number`) y los ítems de checklist. |
+| `app_user` | Usuarios: `email` único, `password_hash`, `display_name`. |
+| `user_session` | Sesiones: `refresh_token_hash` único (hash del token), `expires_at`, `revoked_at`. |
+| `project` | Proyectos de un usuario. |
+| `project_alpha_status` | Estado actual de cada alpha en cada proyecto. |
+| `checklist_response` | Respuestas (`is_achieved`, notas) por proyecto e ítem. |
+| `health_report` | Snapshots: `global_status` (enum `health_status`) y `alpha_details` en **JSONB**. |
 
----
+- El enum `health_status` solo acepta `green`, `yellow`, `red` (el schema crea `'Green'`, `'Yellow'`, `'Red'` y renombra el primero a minúscula; ver el final del `.sql`). Se mapea en EF con `HasPostgresEnum` y en Npgsql con `MapEnum`.
+- `alpha_details` guarda un `SnapshotJsonPayload`: `HealthScore`, `Classification`, `AverageProgress`, `ProgressDispersion` y `Alphas` (progreso por alpha). Al leer el historial, un JSON corrupto se ignora en vez de romper la lista.
+- Borrar un proyecto arrastra por cascada respuestas, estados y snapshots.
 
-## 🚀 Próximos Pasos
+## 9. Pruebas
 
-1. **Conectar features de React a APIs backend**:
-   - `features/auth` → POST `/api/auth/login`
-   - `features/projects` → GET/POST `/api/projects`
-   - `features/evaluation` → POST `/api/evaluation/alpha`
+| Nivel | Dónde | Cómo |
+|---|---|---|
+| Integración (.NET) | `tests/EssenceMvp.Tests.Integration` | `WebApplicationFactory` (`EssenceWebFactory`) con base **en memoria**: rápida, no verifica FK, `UNIQUE` ni el enum. |
+| Integración contra Postgres | mismo proyecto, tests con `[PostgresFact]` | Se omiten solos. Corren con `ESSENCE_TEST_PG` apuntando a una base **descartable** (nombre con `test`) creada con el schema; cubren lo que la memoria no puede, como el enum `health_status` y el JSONB. |
+| Unitarias/componentes (frontend) | `frontend/src/**/*.test.tsx` | Vitest + Testing Library + jsdom (`pnpm test`). |
+| E2E | `frontend/e2e` | Playwright (`pnpm test:e2e`); requiere API y base corriendo, levanta Vite si hace falta. |
+| E2E heredado | `tests/EssenceMvp.Tests.E2E` | Proyecto .NET de la etapa Razor; ya no corresponde a la app y no está en `EssenceMvp.sln`. |
 
-2. **Implementar componentes UI**:
-   - Forms con React Hook Form + Zod
-   - Modales, dropdowns, validación
+## 10. Dónde mirar
 
-3. **State management con Zustand**:
-   - Auth store (user, isLoading, error)
-   - UI store (sidebar open, theme)
-
-4. **Testing**:
-   - Backend: xUnit + Moq
-   - Frontend: Vitest + React Testing Library
-
-5. **Deployment**:
-   - Backend: Docker + Azure/AWS
-   - Frontend: Vercel/Netlify o mismo servidor
-
----
-
-## 📚 Documentación Complementaria
-
-- **Backend detallado**: Revisar `ARQUITECTURA_EXPLICACION.md`
-- **Plan de migración**: `FRONTEND_MIGRATION_PLAN.md`
-- **Configuración DB**: `db/essence_mvp_schema.sql`
+| Pregunta | Archivo |
+|---|---|
+| ¿Cómo se registra todo el backend? | `src/EssenceMvp.Mvc/Program.cs` |
+| ¿Cómo se valida el token de cada request? | `src/EssenceMvp.Mvc/Auth/SessionTokenAuthenticationHandler.cs` |
+| ¿Cuánto dura una sesión y cómo se emite? | `src/EssenceMvp.Application/Services/AuthService.cs` |
+| ¿Cómo se calcula la salud? | `src/EssenceMvp.Application/Services/HealthCalculationService.cs` |
+| ¿Cómo se decide el estado de una alpha? | `src/EssenceMvp.Application/Services/AlphaEvaluationService.cs` |
+| ¿Cómo se guarda un snapshot? | `src/EssenceMvp.Application/Services/SnapshotService.cs` |
+| ¿Cómo se traducen las excepciones a HTTP? | `src/EssenceMvp.Mvc/Errors/ApiExceptionHandler.cs` |
+| ¿Dónde se validan los requests? | `src/EssenceMvp.Mvc/Filters/FluentValidationActionFilter.cs` |
+| ¿Cómo se mapean tablas y enum? | `src/EssenceMvp.Infrastructure/Persistence/EssenceDbContext.cs` |
+| ¿Cómo es el schema y las semillas? | `db/essence_mvp_schema.sql` |
+| ¿Cómo se agrega el token y se maneja el 401? | `frontend/src/shared/api/client.ts` |
+| ¿Cómo se protegen las rutas? | `frontend/src/app/router/ProtectedRoute.tsx` |
+| ¿Dónde está la sesión del usuario? | `frontend/src/stores/useAuthStore.ts` |
+| ¿Cómo es el tema y el modo oscuro? | `frontend/src/app/theme/theme.ts` |
+| ¿Cómo se dibuja el radar? | `frontend/src/features/projects/components/ProgressRadar.tsx` y `ProgressRadar3D.tsx` |
+| ¿Cómo se levanta el entorno? | [docs/guides/entorno-devcontainer.md](../guides/entorno-devcontainer.md) |
