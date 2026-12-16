@@ -1,5 +1,8 @@
 # Arquitectura General de EssenceMvp
 
+> **Desactualizado.** Este documento describe la etapa con vistas Razor y autenticación por cookie. Hoy la API es REST pura con token de sesión (`Authorization: Bearer`) y el frontend es React. Para el estado vigente ver el [README](../../README.md); este texto se reescribirá.
+
+
 ## 🎯 Visión de Alto Nivel
 
 **EssenceMvp** es una herramienta para evaluar la **salud de proyectos OMG Essence** (7 Alphas, checklist de estados). 

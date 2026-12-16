@@ -1,5 +1,7 @@
 # Configuración de Git — essence-mvp
 
+> **Foto histórica.** Registra el estado de git en un momento pasado (ramas remotas y último commit de entonces). No son convenciones vigentes: las de ramas y commits están en el [README](../../README.md#flujo-de-trabajo).
+
 ## Remoto
 - **origin**: `https://github.com/jhonomar26/essence-mvp` (fetch y push)
 

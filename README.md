@@ -1,137 +1,87 @@
 # EssenceMvp
 
-Tool para evaluar salud de proyectos OMG Essence. Tracks 7 Alphas per proyecto con estado semáforo (verde/amarillo/rojo).
+Herramienta para evaluar la salud de un proyecto de software con el estándar OMG Essence (kernel v1.2). Cada proyecto tiene las 7 alphas fijas; el usuario responde checklists por estado y el sistema calcula el estado de cada alpha, un puntaje de salud, un semáforo (verde, amarillo, rojo), snapshots históricos y un radar de avance.
 
 ## Stack
 
 | Capa | Tecnología |
-|------|-----------|
-| Presentación | ASP.NET Core 8 MVC + Views |
-| Aplicación | Services (Clean Architecture) |
-| Datos | PostgreSQL 16, EF Core 8, Npgsql |
-| Autenticación | Cookies (8h expiry, sliding) |
+|---|---|
+| API | ASP.NET Core (.NET 10), controllers REST, FluentValidation |
+| Datos | PostgreSQL 17, EF Core 10, Npgsql |
+| Autenticación | Token de sesión opaco (`Authorization: Bearer`), guardado como hash en `user_session`, 8 h |
+| Frontend | React 19, Vite, TypeScript, MUI, TanStack Query, Zustand, React Router |
+| Pruebas | xUnit (integración), Vitest, Playwright |
 
-## Estructura del Proyecto
+## Estructura
 
 ```
-EssenceMvp.Mvc/
-├── Application/
-│   └── Services/        # Lógica de negocio (Clean Arch)
-│       ├── IAuthService, AuthService
-│       ├── IProjectService, ProjectService
-│       ├── IAlphaService, AlphaService
-│       ├── IHealthService, HealthService
-│       ├── ISnapshotService, SnapshotService
-│       └── Evaluadores y calculadores
-├── Infrastructure/
-│   ├── Entities/        # EF Core entities (8 tablas)
-│   └── EssenceDbContext.cs
-├── Controllers/         # MVC controllers
-│   ├── AccountController
-│   ├── ProjectsController
-│   ├── ProjectEvaluationController
-│   ├── ProjectHealthController
-│   └── ProjectSnapshotController
-├── Models/              # View models
-├── Views/               # Razor templates
-├── wwwroot/             # Static assets (CSS, JS)
-└── Program.cs           # DI + middleware setup
+src/
+  EssenceMvp.Domain/          # entidades (sin dependencias)
+  EssenceMvp.Application/     # servicios, DTOs, validadores, interfaces de repositorio
+  EssenceMvp.Infrastructure/  # EF Core, DbContext, repositorios
+  EssenceMvp.Mvc/             # API: controllers, auth, filtros, manejo de errores, Program.cs
+frontend/src/
+  app/                        # router, layouts, tema, providers
+  features/                   # auth, evaluation, projects, snapshots (componentes, hooks, servicios)
+  shared/  stores/            # cliente HTTP, utilidades, estado global
+tests/
+  EssenceMvp.Tests.Integration/   # API real en memoria o contra Postgres
+  EssenceMvp.Tests.E2E/           # proyecto .NET heredado, ver nota en Pruebas
+db/essence_mvp_schema.sql     # schema + datos semilla (fuente de verdad)
+docs/                         # arquitectura y guías; índice en docs/README.md
+odd/tasks/                    # specs, tareas y bitácora por feature
 ```
 
-## Entidades Base
+Detalle de las capas: [docs/architecture/ARQUITECTURA_GENERAL.md](docs/architecture/ARQUITECTURA_GENERAL.md).
 
-| Entity | Propósito |
-|--------|-----------|
-| `Alpha` | 7 alphas fijos (IDs 1–7), seeded |
-| `AlphaState` | 41 estados, seeded |
-| `StateChecklist` | 123 items, seeded |
-| `AppUser` | Usuario (email, password hash, name) |
-| `Project` | Proyecto (belongs_to AppUser) |
-| `ProjectAlphaStatus` | Estado actual por alpha |
-| `ChecklistResponse` | Respuestas de checklist |
-| `HealthReport` | Snapshots con JSONB `alpha_details` |
+## API
 
-## Configuración PostgreSQL
+Todas las rutas, salvo `register` y `login`, exigen sesión. Un proyecto ajeno responde 404.
 
-**Conexión (desarrollo):**
-```
-Host=localhost;Port=5432;Database=essence_mvp-<date>;Username=postgres;Password=123
-```
+| Método y ruta | Qué hace |
+|---|---|
+| `POST /auth/register`, `POST /auth/login` | Crear cuenta e iniciar sesión (devuelven el token) |
+| `POST /auth/logout`, `GET /auth/me` | Cerrar la sesión en el servidor; usuario actual |
+| `GET /projects`, `POST /projects` | Listar y crear proyectos propios |
+| `GET /projects/{id}`, `DELETE /projects/{id}` | Detalle (alphas, estados, salud) y borrado |
+| `POST /evaluation/alpha` | Guardar respuestas de checklist de una alpha y recalcular su estado |
+| `GET /evaluation/health/{projectId}` | Salud del proyecto |
+| `GET/POST /projects/{id}/snapshots`, `DELETE .../{snapshotId}` | Historial de snapshots de salud |
 
-**Notas importantes:**
-- PostgreSQL enum `health_status` solo acepta lowercase: `'green'`, `'yellow'`, `'red'`
-- Npgsql auto-traduce `HealthStatus.Green` → `'green'` (requiere `MapEnum` + `HasPostgresEnum`)
-- `health_report.alpha_details` es JSONB, mapeado como `string?`
-- Seed data en SQL source of truth (`db/essence_mvp_schema.sql`)
-- Migrations auto-ejecutadas en startup para tablas transaccionales
+## Base de datos
 
-## Puertos
+- Las tablas y los datos semilla (7 alphas, sus estados y checklists) salen de `db/essence_mvp_schema.sql`.
+- Tablas: `alpha`, `alpha_state`, `state_checklist`, `app_user`, `user_session`, `project`, `project_alpha_status`, `checklist_response`, `health_report` (los snapshots, con `alpha_details` en JSONB).
+- El enum de PostgreSQL `health_status` solo acepta `green`, `yellow`, `red`; se mapea en EF con `MapEnum` y `HasPostgresEnum`.
+- El schema solo se carga cuando el volumen de Postgres está vacío. Para recargarlo: `podman-compose down -v`.
 
-| Servicio | HTTP | HTTPS |
-|----------|------|-------|
-| App | 5140 | 7197 |
+## Levantar el proyecto
 
-## Levantar Localmente
+La opción recomendada es el entorno aislado con Podman (.NET, Node y Postgres ya configurados): [docs/guides/entorno-devcontainer.md](docs/guides/entorno-devcontainer.md).
 
-> Opción recomendada: entorno aislado con Podman (.NET, Node y Postgres ya configurados). Ver [docs/guides/entorno-devcontainer.md](docs/guides/entorno-devcontainer.md).
-
-Manual:
+Resumen, dentro del contenedor:
 
 ```bash
-# 1. PostgreSQL (asegúrate que existe la DB con schema)
-psql -U postgres -d essence_mvp-<date> -f db/essence_mvp_schema.sql
-
-# 2. Restaurar dependencias y correr
-cd src/EssenceMvp.Mvc
-dotnet run
+dotnet run --project src/EssenceMvp.Mvc          # API en http://localhost:5070
+cd frontend && pnpm install && pnpm dev --host   # web en http://localhost:5173
 ```
 
-Abre `https://localhost:7197`
+Sin contenedor hacen falta .NET 10, Node 22, pnpm y un Postgres 17 con `db/essence_mvp_schema.sql` cargado; la cadena de conexión se cambia con la variable `ConnectionStrings__DefaultConnection`. Vite reenvía `/api/*` a la API (`API_PROXY_TARGET`, por defecto `http://localhost:5070`).
 
-## Autenticación
+## Pruebas
 
-- **Esquema**: Cookie-based (ASP.NET Core Identity Alternative)
-- **Expiración**: 8 horas con sliding window
-- **Flujo**: Login → claim principal → cookie → autorización en controllers
-
-## NuGet Packages
-
-```
-Microsoft.AspNetCore.Authentication.Cookies
-Npgsql.EntityFrameworkCore.PostgreSQL
-Microsoft.EntityFrameworkCore.Design
-```
-
-## Git Branching
-
-| Rama | Propósito |
-|------|-----------|
-| `main` | Producción (merge vía PR) |
-| `develop` | Integración (base para features) |
-| `feature/*` | Nueva funcionalidad |
-| `fix/*` | Bug fixes |
-| `db/*` | Cambios schema/seed |
-| `chore/*` | Config, refactor sin lógica |
-
-## Convención de Commits
-
-```
-feat: descripción corta      ← nueva feature
-fix: descripción corta       ← bug fix
-db: descripción corta        ← schema/seed changes
-chore: descripción corta     ← config, sin impacto
-refactor: descripción corta  ← sin cambio de comportamiento
-```
-
-## Testing
-
-Run:
 ```bash
-dotnet test
+dotnet test tests/EssenceMvp.Tests.Integration   # API con base en memoria
+cd frontend && pnpm test                         # Vitest
+cd frontend && pnpm test:e2e                     # Playwright, levanta Vite
 ```
 
-Test coverage via `xunit` + `Moq` (en `tests/` si existen).
+- Las pruebas marcadas `[PostgresFact]` se omiten solas. Para correrlas, define `ESSENCE_TEST_PG` con la cadena de una base **descartable** cuyo nombre contenga `test`, creada con `db/essence_mvp_schema.sql`: escriben usuarios, proyectos y snapshots.
+- La base en memoria no hace cumplir claves foráneas, UNIQUE ni el enum `health_status`; esas reglas solo se comprueban con las pruebas de Postgres.
+- `tests/EssenceMvp.Tests.E2E` es un proyecto de la época de las vistas Razor y ya no corresponde a la app; los E2E vigentes están en `frontend/e2e`.
 
----
+## Flujo de trabajo
 
-Made with ☕ for OMG Essence v1.2
+- Ramas: `main` más ramas cortas `feat/*`, `fix/*`, `docs/*`, `chore/*`.
+- Commits en [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `build:`.
+- Cada feature con alcance propio tiene su `odd/tasks/<feature>.md`: specs numeradas, tareas con su evidencia de pruebas y una bitácora.

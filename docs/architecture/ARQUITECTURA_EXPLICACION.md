@@ -1,5 +1,8 @@
 # ARQUITECTURA DEL SISTEMA - Explicación Técnica
 
+> **Desactualizado.** Este documento describe la etapa con vistas Razor y autenticación por cookie. Hoy la API es REST pura con token de sesión (`Authorization: Bearer`) y el frontend es React. Para el estado vigente ver el [README](../../README.md); este texto se reescribirá.
+
+
 ## 📐 Decisión Fundamental: Clean Architecture
 
 Aplicamos Clean Architecture porque:
