@@ -98,6 +98,21 @@ podman-compose up -d
 
 Se repiten por equipo: login de `claude` y `gh auth login` dentro del contenedor. Los datos de `pgdata` no viajan, solo el schema con su semilla; si importan, usar `pg_dump`.
 
+## Windows
+
+Sin probar en Windows: sale de leer el compose. La ruta recomendada es Podman dentro de WSL2; Docker Desktop no es mejor aquí, porque el compose usa `userns_mode: keep-id`, que es solo de Podman, y habría que quitarlo y ajustar permisos.
+
+1. Instalar WSL2 con Ubuntu (`wsl --install -d Ubuntu`).
+2. Dentro de Ubuntu: `sudo apt install podman podman-compose git`.
+3. Clonar **dentro de WSL** (`~/essence-mvp`), no en `C:\`. Un bind mount desde `/mnt/c` hace muy lentos `pnpm install` y Vite, y complica los permisos.
+4. Seguir los mismos pasos de Linux ("Arranque rápido"), todo desde la terminal de WSL. Abrir `http://localhost:5173` en el navegador de Windows funciona: WSL2 reenvía los puertos.
+
+Detalles:
+
+- **Saltos de línea:** el repo trae `.gitattributes` con `eol=lf`, así los `.sh` no se rompen con `\r` al clonar. Si ya clonaste antes de tenerlo: `git add --renormalize .`, o clonar de nuevo.
+- **`compose.override.yaml`:** no existe en un clon limpio y está bien. Sus montajes son rutas de Linux del equipo original; no copiarlo a Windows.
+- **Si falla `keep-id` o los permisos** (por ejemplo con `podman machine` en lugar de WSL): quitar `userns_mode` del `compose.yaml` y revisar el dueño de los archivos creados dentro del contenedor.
+
 ## Claude dentro del contenedor
 
 El contenedor tiene su propia configuración de Claude, no la de tu equipo. Se crea una vez con:
