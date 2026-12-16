@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiClient } from '../../shared/api/client';
 import { renderWithProviders } from '../../test/render';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { MainLayout } from './MainLayout';
@@ -57,5 +58,17 @@ describe('MainLayout', () => {
     expect(await screen.findByText('login page')).toBeInTheDocument();
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
     expect(useAuthStore.getState().token).toBeNull();
+  });
+
+  it('revokes the session on the server and clears it locally even if the request fails', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockRejectedValue(new Error('network down'));
+    const { user } = renderLayout();
+
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+
+    expect(post).toHaveBeenCalledWith('/auth/logout');
+    expect(await screen.findByText('login page')).toBeInTheDocument();
+    expect(useAuthStore.getState().token).toBeNull();
+    post.mockRestore();
   });
 });

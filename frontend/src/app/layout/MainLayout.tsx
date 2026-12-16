@@ -19,6 +19,7 @@ import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import MenuIcon from '@mui/icons-material/Menu';
 import { ColorModeToggle } from '../../shared/components/ui/ColorModeToggle';
+import { logout } from '../../features/auth';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { paths } from '../router/paths';
 import { BrandMark } from './BrandMark';
@@ -37,7 +38,9 @@ export function MainLayout({ children }: { children: ReactNode }) {
 
   const userLabel = user?.displayName || user?.email || '';
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // Revoke the session on the server; clear locally even if the request fails.
+    await logout().catch(() => {});
     clear();
     navigate(paths.login);
   };
