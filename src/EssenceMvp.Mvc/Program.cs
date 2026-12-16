@@ -5,7 +5,10 @@ using EssenceMvp.Mvc.Filters;
 using EssenceMvp.Mvc.Validators;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -37,6 +40,16 @@ builder.Services.AddAuthentication("SessionToken")
     .AddScheme<AuthenticationSchemeOptions, SessionTokenAuthenticationHandler>("SessionToken", null);
 
 builder.Services.AddAuthorization();
+
+// Login and register are public and each login costs a PBKDF2 hash: cap attempts per client IP.
+var authPermits = builder.Configuration.GetValue("RateLimiting:AuthPermitPerMinute", 10);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = authPermits, Window = TimeSpan.FromMinutes(1) }));
+});
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<EssenceMvp.Mvc.Errors.ApiExceptionHandler>();
 var app = builder.Build();
@@ -51,6 +64,7 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors("FrontendDev");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
