@@ -49,6 +49,13 @@ claude                                        # login la primera vez
 gh auth login                                 # primera vez, para git push
 ```
 
+Notas para ejecutar el proyecto:
+
+- Backend y frontend van en terminales separadas (`essence bash` abre una nueva).
+- `--host` es obligatorio en Vite: sin él escucha solo en el localhost del contenedor y el puerto publicado no responde desde el navegador.
+- Vite hace proxy de la API a `http://localhost:5070` (variable `API_PROXY_TARGET` para cambiarlo).
+- Sin contenedor: hace falta un Postgres local con `db/essence_mvp_schema.sql` cargado y `ConnectionStrings__DefaultConnection` apuntando a él; el resto es igual.
+
 Apagar: `podman-compose down` (conserva datos). Borrar también datos: `podman-compose down -v`.
 
 ## Qué hay

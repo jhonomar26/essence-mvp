@@ -14,7 +14,7 @@ Branch: `feat/progress-radar` (stacked on `feat/project-snapshots`) · Delivery:
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1, S3 | inline | done (RED 3 fail → GREEN; vitest 51/51, build OK, lint clean; user checked it visually) | 34e626d |
-| T2 | S2, S3 | inline | done (RED 5 fail → GREEN; vitest 56/56, build OK, lint clean; visual check pending: Orca tab has no session) | this commit |
+| T2 | S2, S3 | inline | done (RED 5 fail → GREEN; vitest 56/56, build OK, lint clean; visual check done by the user, see L6) | a05d661, 88451aa, b25360a |
 
 ## Log
 
@@ -23,3 +23,4 @@ Branch: `feat/progress-radar` (stacked on `feat/project-snapshots`) · Delivery:
 - L3 (2026-12-07, user, verbatim): "quedo muy bien podemos hacerlo en 3d"
 - L4: Decision: CSS 3D transforms on stacked SVG layers instead of three.js (no dependency, ~600 KB saved). Older layers fade (one hue, opacity by age).
 - L5: T2 done. `ProgressRadar3D`: stacked SVG layers with CSS `perspective` + `preserve-3d`, `translateZ` per snapshot; drag (pointer capture) or arrow keys rotate (X clamped ±80°). Snapshot alphas matched to axes by `alphaId`. 2D/3D toggle on the detail; the 3D view shares the `useSnapshots` cache, so saving a snapshot updates it. `ProgressRadar` split into `RadarGrid` + `RadarShape` for reuse.
+- L6: Visual check of the 3D view done by the user in the running app; follow-up fixes `88451aa` (stacked layers with outlines, wider spacing) and `b25360a` (radar colors follow dark mode). Feature closed.
